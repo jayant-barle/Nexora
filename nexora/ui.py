@@ -18,6 +18,7 @@ from nexora.undo import find_latest_active_run_log as _find_latest_run_log, undo
 from nexora import theme
 from nexora.faces.groups import FaceClusterManager, get_runs_dir
 from nexora.faces.people import PeopleManager
+from nexora.settings import is_face_recognition_enabled, set_face_recognition_enabled
 
 
 def find_latest_active_run_log() -> Path | None:
@@ -64,9 +65,14 @@ class NexoraApp:
         self._crop_photo_by_key: dict[tuple[str, int], ImageTk.PhotoImage] = {}
         self.people_search_var = tk.StringVar(value="")
         self.people_sort_var = tk.StringVar(value="Largest first")
+        self.face_recognition_var = tk.BooleanVar(
+            value=is_face_recognition_enabled(self.cluster_manager.json_path.parent)
+        )
+        self.face_toggle_reason_var = tk.StringVar(value="")
 
         self._init_theme()
         self._build_ui()
+        self._apply_face_recognition_state()
         self.update_undo_button_state()
 
     def _init_theme(self) -> None:
@@ -234,6 +240,32 @@ class NexoraApp:
             cursor="hand2",
         )
         browse_dst_btn.grid(row=2, column=2, pady=4)
+
+        toggle_row = tk.Frame(folder_card, bg=theme.COLOR_CARD_BG)
+        toggle_row.grid(row=3, column=0, columnspan=3, sticky=tk.W, pady=(6, 0))
+
+        self.face_recognition_chk = tk.Checkbutton(
+            toggle_row,
+            text="Use face recognition",
+            variable=self.face_recognition_var,
+            command=self._on_face_recognition_toggle,
+            font=theme.FONT_BODY_BOLD,
+            fg=theme.COLOR_TEXT,
+            bg=theme.COLOR_CARD_BG,
+            activebackground=theme.COLOR_CARD_BG,
+            selectcolor=theme.COLOR_CARD_BG,
+            cursor="hand2",
+        )
+        self.face_recognition_chk.pack(side=tk.LEFT)
+
+        self.face_toggle_reason_lbl = tk.Label(
+            toggle_row,
+            textvariable=self.face_toggle_reason_var,
+            font=theme.FONT_BODY,
+            fg=theme.COLOR_MUTED,
+            bg=theme.COLOR_CARD_BG,
+        )
+        self.face_toggle_reason_lbl.pack(side=tk.LEFT, padx=(12, 0))
 
         folder_card.columnconfigure(1, weight=1)
 
@@ -540,19 +572,61 @@ class NexoraApp:
         except Exception:
             return None
 
+    def _apply_face_recognition_state(self) -> None:
+        """Apply face recognition on/off state to Scan People button and reason text."""
+        enabled = bool(self.face_recognition_var.get())
+        if enabled and not self.is_running:
+            self.scan_people_btn.config(state=tk.NORMAL, cursor="hand2")
+            self.face_toggle_reason_var.set("")
+        elif not enabled:
+            self.scan_people_btn.config(state=tk.DISABLED, cursor="arrow")
+            self.face_toggle_reason_var.set("Scan people disabled: face recognition is off.")
+        else:
+            self.scan_people_btn.config(state=tk.DISABLED, cursor="arrow")
+
+    def _on_face_recognition_toggle(self) -> None:
+        """Persist toggle, invalidate any loaded preview, and refresh UI states."""
+        enabled = bool(self.face_recognition_var.get())
+        set_face_recognition_enabled(enabled, runs_dir=self.cluster_manager.json_path.parent)
+        if self.current_plan or self.tree.get_children():
+            self.current_plan = []
+            self.tree.delete(*self.tree.get_children())
+            self.ready_count_var.set("0")
+            self.skipped_count_var.set("0")
+            self.refused_count_var.set("0")
+            self._set_approve_button_state(False)
+            msg = "Preview is out of date. Preview again before approving."
+            self.count_var.set(msg)
+            self.status_var.set(msg)
+        else:
+            self._set_approve_button_state(False)
+        self._apply_face_recognition_state()
+        self.render_people_cards()
+
     def render_people_cards(self) -> None:
         """Render one card per face group with sample crops, naming, split, and merge."""
-        self.cluster_manager.load()
         self.crop_photo_cache.clear()
+        for widget in self.people_scroll_frame.winfo_children():
+            widget.destroy()
+
+        if not bool(self.face_recognition_var.get()):
+            tk.Label(
+                self.people_scroll_frame,
+                text="Face recognition is off. Turn it on in Sort & Move to see and manage people.",
+                font=theme.FONT_BODY_BOLD,
+                fg=theme.COLOR_MUTED,
+                bg=theme.COLOR_BG,
+                pady=24,
+            ).pack(anchor=tk.W, padx=8, pady=12)
+            return
+
+        self.cluster_manager.load()
         if hasattr(self, "unreadable_btn"):
             self.unreadable_btn.config(text=f"Unreadable files ({len(self.cluster_manager.unreadable)})")
         if self.cluster_manager.corrupt_backup_path:
             self.status_var.set(
                 f"Corrupt faces.json moved to {self.cluster_manager.corrupt_backup_path.name}; starting clean."
             )
-
-        for widget in self.people_scroll_frame.winfo_children():
-            widget.destroy()
 
         # Suggested merges section above group cards
         suggestions_box = tk.Frame(
@@ -1210,6 +1284,12 @@ class NexoraApp:
 
     def _on_scan_people_click(self) -> None:
         """Scan source folder for all images and videos in a background stoppable thread."""
+        if not bool(self.face_recognition_var.get()):
+            messagebox.showwarning(
+                "Face Recognition Off",
+                "Face recognition is off. Turn it on in Sort & Move to scan people.",
+            )
+            return
         src = self.source_dir.get().strip()
         if not src or not Path(src).is_dir():
             messagebox.showwarning("Missing Source", "Please select a valid source folder first.")
@@ -1262,7 +1342,7 @@ class NexoraApp:
         self.stop_scan_btn.pack_forget()
         self.progress_bar.pack_forget()
         self._set_preview_button_state(True)
-        self.scan_people_btn.config(state=tk.NORMAL)
+        self._apply_face_recognition_state()
 
         msg = (
             f"People scan complete: {summary['images_scanned']} files scanned, "
@@ -1281,7 +1361,7 @@ class NexoraApp:
         self.stop_scan_btn.pack_forget()
         self.progress_bar.pack_forget()
         self._set_preview_button_state(True)
-        self.scan_people_btn.config(state=tk.NORMAL)
+        self._apply_face_recognition_state()
         self.status_var.set("Scan error")
         messagebox.showerror("Scan Error", err_msg)
 
@@ -1300,11 +1380,16 @@ class NexoraApp:
         self._set_approve_button_state(False)
         self.status_var.set("Scanning source folder and generating preview...")
 
+        use_faces = bool(self.face_recognition_var.get())
+
         def worker() -> None:
             try:
-                self.cluster_manager.load()
-                face_data = self.people_manager.get_face_data_for_plan()
-                plan = build_plan(src_path, dst_path, face_data=face_data)
+                if use_faces:
+                    self.cluster_manager.load()
+                    face_data = self.people_manager.get_face_data_for_plan()
+                    plan = build_plan(src_path, dst_path, face_data=face_data)
+                else:
+                    plan = build_plan(src_path, dst_path, face_map=None, face_data=None)
                 self.root.after(0, self._preview_success, plan)
             except Exception as e:
                 self.root.after(0, self._preview_error, str(e))
