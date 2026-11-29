@@ -21,6 +21,7 @@ class PlannedMove:
     size: int
     status: str  # "ready", "skipped", "refused"
     reason: str = ""
+    expected_sha256: str = ""
 
 
 def is_same_drive(p1: Path, p2: Path) -> bool:

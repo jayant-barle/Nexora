@@ -7,6 +7,7 @@
   var jobBusy = false;
   var actionInFlight = false;
   var activePollTimer = null;
+  var activePreviewId = null;
 
   var ROOM_TITLES = {
     "dashboard": "Dashboard",
@@ -388,20 +389,35 @@
 
       var detTd = document.createElement("td");
       detTd.className = "nx-muted";
-      detTd.textContent = entry.kind === "move_run"
-        ? entry.moved_count + " file(s) moved (" + entry.timestamp + ")"
-        : (entry.summary || "Scan recorded");
+      if (entry.kind === "move_run") {
+        var parts = [entry.moved_count + " moved"];
+        if (entry.restored_count) parts.push(entry.restored_count + " restored");
+        if (entry.redone_count) parts.push(entry.redone_count + " redone");
+        detTd.textContent = parts.join(", ") + " (" + entry.timestamp + ")";
+      } else {
+        detTd.textContent = entry.summary || "Scan recorded";
+      }
 
       var stTd = document.createElement("td");
       var badge = document.createElement("span");
       badge.className = "nx-pill-badge";
       if (entry.kind === "move_run") {
-        if (entry.journal_incomplete_count > 0) {
+        var rState = entry.state || (entry.undone ? "redo_available" : "completed");
+        if (rState === "failed" || rState === "interrupted" || rState === "partial") {
+          badge.classList.add("is-warn");
+          badge.textContent = rState;
+        } else if (entry.journal_incomplete_count > 0 && rState === "completed") {
           badge.classList.add("is-warn");
           badge.textContent = "Incomplete (" + entry.journal_incomplete_count + ")";
+        } else if (rState === "redo_available" || rState === "undone") {
+          badge.classList.add("is-warn");
+          badge.textContent = "redo_available";
+        } else if (rState === "redone") {
+          badge.classList.add("is-good");
+          badge.textContent = "redone";
         } else {
-          badge.classList.add(entry.undone ? "is-warn" : "is-good");
-          badge.textContent = entry.undone ? "Undone" : "Completed";
+          badge.classList.add("is-good");
+          badge.textContent = "completed";
         }
       } else {
         badge.classList.add("is-accent");
@@ -416,6 +432,7 @@
   }
 
   function renderPreviewPlan(data) {
+    activePreviewId = (data && data.preview_id) || null;
     var counts = (data && data.counts) || {};
     var ready = Number(counts.ready || 0);
     var skipped = Number(counts.skipped || 0);
@@ -472,32 +489,60 @@
     });
   }
 
+  function renderJournalWarningsInto(container, inc) {
+    if (!container) return;
+    container.innerHTML = "";
+    container.hidden = inc.length === 0;
+    inc.forEach(function (item) {
+      var row = document.createElement("div");
+      row.style.marginBottom = "6px";
+      var title = document.createElement("strong");
+      title.textContent = "Recovery warning (" + (item.recovery_hint || item.state) + "): ";
+      var msg = document.createElement("span");
+      msg.className = "nx-muted";
+      msg.textContent = item.manual_instruction || (item.original + " -> " + item.moved_to);
+      row.appendChild(title);
+      row.appendChild(msg);
+      container.appendChild(row);
+    });
+  }
+
   function renderUndoStatus(data) {
     if (!data || !data.ok) return;
-    if (el("undo-execute-btn")) el("undo-execute-btn").disabled = jobBusy || !data.has_active_run;
-    if (el("undo-summary-text")) {
-      el("undo-summary-text").textContent = data.has_active_run
-        ? "Latest active run: " + data.run_id + " (" + (data.move_count || 0) + " moved file(s) ready to restore)"
-        : "No active move run available to undo.";
+    var canUndo = Boolean(data.can_undo !== undefined ? data.can_undo : data.has_active_run);
+    var canRedo = Boolean(data.can_redo !== undefined ? data.can_redo : data.has_redo_run);
+    var undoCount = Number(data.movable_count || data.move_count || 0);
+    var redoCount = Number(data.redo_movable_count || 0);
+
+    if (el("undo-execute-btn")) el("undo-execute-btn").disabled = jobBusy || !canUndo;
+    if (el("hist-undo-btn")) el("hist-undo-btn").disabled = jobBusy || !canUndo;
+    if (el("redo-execute-btn")) el("redo-execute-btn").disabled = jobBusy || !canRedo;
+    if (el("hist-redo-btn")) el("hist-redo-btn").disabled = jobBusy || !canRedo;
+
+    var summaryParts = [];
+    if (canUndo) {
+      var uPrefix = data.state && data.state !== "completed" && data.state !== "redone"
+        ? "Resumable Undo (" + data.state + "): "
+        : "Undo ready: ";
+      summaryParts.push(uPrefix + data.run_id + " (" + undoCount + " file(s))");
     }
-    var jWarn = el("undo-journal-warnings");
-    if (jWarn) {
-      var inc = (data.journal_status && data.journal_status.incomplete) || [];
-      jWarn.innerHTML = "";
-      jWarn.hidden = inc.length === 0;
-      inc.forEach(function (item) {
-        var row = document.createElement("div");
-        row.style.marginBottom = "6px";
-        var title = document.createElement("strong");
-        title.textContent = "Unresolved transaction (" + (item.recovery_hint || item.state) + "): ";
-        var msg = document.createElement("span");
-        msg.className = "nx-muted";
-        msg.textContent = item.manual_instruction || (item.original + " -> " + item.moved_to);
-        row.appendChild(title);
-        row.appendChild(msg);
-        jWarn.appendChild(row);
-      });
+    if (canRedo) {
+      var rPrefix = data.state && data.state !== "redo_available" && data.state !== "undone"
+        ? "Resumable Redo (" + data.state + "): "
+        : "Redo ready: ";
+      summaryParts.push(rPrefix + data.redo_run_id + " (" + redoCount + " file(s))");
     }
+    var summaryMsg = summaryParts.length > 0
+      ? summaryParts.join(" | ")
+      : "No active move or undone run available.";
+
+    if (el("undo-summary-text")) el("undo-summary-text").textContent = summaryMsg;
+    if (el("hist-summary-text")) el("hist-summary-text").textContent = summaryMsg;
+
+    var inc = (data.journal_status && data.journal_status.incomplete) || [];
+    renderJournalWarningsInto(el("undo-journal-warnings"), inc);
+    renderJournalWarningsInto(el("hist-journal-warnings"), inc);
+
     var wrap = el("undo-backups-list");
     if (!wrap) return;
     wrap.innerHTML = "";
@@ -524,9 +569,36 @@
       if (el("org-reject-btn")) el("org-reject-btn").disabled = true;
       if (el("org-face-toggle")) el("org-face-toggle").disabled = true;
       if (el("undo-execute-btn")) el("undo-execute-btn").disabled = true;
+      if (el("redo-execute-btn")) el("redo-execute-btn").disabled = true;
+      if (el("hist-undo-btn")) el("hist-undo-btn").disabled = true;
+      if (el("hist-redo-btn")) el("hist-redo-btn").disabled = true;
     } else {
       if (el("org-preview-btn")) el("org-preview-btn").disabled = false;
       if (el("org-face-toggle")) el("org-face-toggle").disabled = false;
+    }
+  }
+
+  function updateJobProgressUi(job) {
+    var wrap = el("hist-progress-wrap");
+    var bar = el("hist-progress-bar");
+    var txt = el("hist-progress-text");
+    var utxt = el("undo-progress-text");
+    if (!job || !job.running) {
+      if (wrap) wrap.hidden = true;
+      if (bar) bar.style.width = "0%";
+      if (utxt) utxt.hidden = true;
+      return;
+    }
+    if (job.kind === "undo" || job.kind === "redo") {
+      var pct = Number(job.percent || 0);
+      var msg = job.status_text || (job.kind === "undo" ? "Reversing previous run..." : "Re-applying undone run...");
+      if (wrap) wrap.hidden = false;
+      if (bar) bar.style.width = pct + "%";
+      if (txt) txt.textContent = msg;
+      if (utxt) {
+        utxt.hidden = false;
+        utxt.textContent = msg;
+      }
     }
   }
 
@@ -537,6 +609,7 @@
     }
     activePollTimer = setInterval(function () {
       global.NexoraApi.call("get_job_status").then(function (job) {
+        updateJobProgressUi(job);
         if (!job || !job.running) {
           clearInterval(activePollTimer);
           activePollTimer = null;
@@ -545,6 +618,8 @@
           syncJobControls(false);
           refreshAppState();
           refreshRoomData("dashboard");
+          refreshRoomData("memory-room");
+          refreshRoomData("secret-vault");
           if (job && job.error) notify(job.error, "error");
           else if (job && job.status_text) notify(job.status_text, "good");
           if (onDone) onDone(job);
@@ -554,8 +629,11 @@
         activePollTimer = null;
         jobBusy = false;
         actionInFlight = false;
+        updateJobProgressUi(null);
         syncJobControls(false);
         refreshAppState();
+        refreshRoomData("memory-room");
+        refreshRoomData("secret-vault");
         notify((err && err.message) || "Lost connection while checking job status.", "error");
         if (onDone) onDone(null);
       });
@@ -575,9 +653,17 @@
     } else if (roomId === "potion-workshop") {
       return global.NexoraApi.call("get_preview_state").then(renderPreviewPlan);
     } else if (roomId === "memory-room") {
-      return global.NexoraApi.call("list_activity_logs").then(function (data) {
-        if (data && data.ok) {
-          renderActivityRows(el("hist-tbody"), data.entries || [], "No scan logs or organization runs recorded in runs/ yet.");
+      return Promise.all([
+        global.NexoraApi.call("list_activity_logs"),
+        global.NexoraApi.call("get_undo_status")
+      ]).then(function (results) {
+        var logs = results[0];
+        var undoSt = results[1];
+        if (logs && logs.ok) {
+          renderActivityRows(el("hist-tbody"), logs.entries || [], "No scan logs or organization runs recorded in runs/ yet.");
+        }
+        if (undoSt && undoSt.ok) {
+          renderUndoStatus(undoSt);
         }
       });
     } else if (roomId === "secret-vault") {
@@ -699,17 +785,26 @@
       el("org-reject-btn").addEventListener("click", function () {
         if (actionInFlight || jobBusy) return;
         actionInFlight = true;
+        el("org-reject-btn").disabled = true;
         global.NexoraApi.call("reject_preview").then(function (res) {
           actionInFlight = false;
           if (res && !res.ok) {
+            refreshRoomData("potion-workshop");
+            syncJobControls(jobBusy);
             notify(res.error || "Could not clear preview.", "error");
             return;
           }
-          refreshRoomData("potion-workshop");
+          renderPreviewPlan({
+            preview_id: null,
+            counts: { ready: 0, skipped: 0, refused: 0, total: 0 },
+            rows: []
+          });
           refreshAppState();
           notify("Preview plan cleared.", "good");
         }).catch(function (err) {
           actionInFlight = false;
+          refreshRoomData("potion-workshop");
+          syncJobControls(jobBusy);
           notify(err && err.message ? err.message : "Could not clear preview.", "error");
         });
       });
@@ -722,7 +817,7 @@
         var doMove = function () {
           if (actionInFlight || jobBusy) return;
           actionInFlight = true;
-          global.NexoraApi.call("approve_move", true).then(function (res) {
+          global.NexoraApi.call("approve_move", true, activePreviewId).then(function (res) {
             actionInFlight = false;
             if (global.NexoraGarden) global.NexoraGarden.closeModal();
             if (!res || !res.ok) {
@@ -766,43 +861,56 @@
       });
     }
 
-    if (el("undo-execute-btn")) {
-      el("undo-execute-btn").addEventListener("click", function () {
+    function bindHistoryAction(btnId, kind, methodName, modalTitle, confirmLabel, summaryId, runningText) {
+      if (!el(btnId)) return;
+      el(btnId).addEventListener("click", function () {
         if (actionInFlight || jobBusy) return;
-        var doUndo = function () {
+        var runAction = function () {
           if (actionInFlight || jobBusy) return;
           actionInFlight = true;
-          global.NexoraApi.call("execute_undo", true).then(function (res) {
+          syncJobControls(true);
+          global.NexoraApi.call(methodName, true).then(function (res) {
             actionInFlight = false;
             if (global.NexoraGarden) global.NexoraGarden.closeModal();
             if (!res || !res.ok) {
               syncJobControls(jobBusy);
-              notify((res && res.error) || "Could not start undo.", "error");
+              refreshRoomData("memory-room");
+              refreshRoomData("secret-vault");
+              notify((res && res.error) || "Could not start " + kind + ".", "error");
               return;
             }
             jobBusy = true;
             syncJobControls(true);
-            if (el("undo-summary-text")) el("undo-summary-text").textContent = "Reversing previous run...";
-            pollJobUntilDone("undo", function () {
+            if (el("undo-summary-text")) el("undo-summary-text").textContent = runningText;
+            if (el("hist-summary-text")) el("hist-summary-text").textContent = runningText;
+            pollJobUntilDone(kind, function () {
+              refreshRoomData("memory-room");
               refreshRoomData("secret-vault");
             });
           }).catch(function (err) {
             actionInFlight = false;
             if (global.NexoraGarden) global.NexoraGarden.closeModal();
             syncJobControls(jobBusy);
-            notify(err && err.message ? err.message : "Could not start undo.", "error");
+            refreshRoomData("memory-room");
+            refreshRoomData("secret-vault");
+            notify(err && err.message ? err.message : "Could not start " + kind + ".", "error");
           });
         };
         if (global.NexoraGarden && global.NexoraGarden.confirm) {
           global.NexoraGarden.confirm({
-            title: "Undo Latest Run",
-            body: (el("undo-summary-text") && el("undo-summary-text").textContent) || "Restore files from the latest run?",
-            confirmLabel: "Undo Run",
-            onConfirm: doUndo
+            title: modalTitle,
+            body: (el(summaryId) && el(summaryId).textContent) || (confirmLabel + "?"),
+            confirmLabel: confirmLabel,
+            onConfirm: runAction
           });
         }
       });
     }
+
+    bindHistoryAction("undo-execute-btn", "undo", "execute_undo", "Undo Latest Run", "Undo Run", "undo-summary-text", "Reversing previous run...");
+    bindHistoryAction("hist-undo-btn", "undo", "execute_undo", "Undo Latest Run", "Undo Run", "hist-summary-text", "Reversing previous run...");
+    bindHistoryAction("redo-execute-btn", "redo", "execute_redo", "Redo Latest Undo", "Redo Run", "undo-summary-text", "Re-applying undone run...");
+    bindHistoryAction("hist-redo-btn", "redo", "execute_redo", "Redo Latest Undo", "Redo Run", "hist-summary-text", "Re-applying undone run...");
   }
 
   function notify(message, kind) {
