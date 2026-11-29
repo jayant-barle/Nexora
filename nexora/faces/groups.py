@@ -16,11 +16,9 @@ import cv2
 import numpy as np
 
 from nexora.mover import compute_sha256 as compute_file_sha256
-from nexora.names import is_image_or_video, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
+from nexora.names import is_image_or_video, VIDEO_EXTENSIONS
 from nexora.faces.detect import (
     SCORE_THRESHOLD,
-    MIN_FACE_SIZE,
-    MAX_ASPECT_RATIO,
     TARGET_SIZE,
     detect_faces,
     get_default_yunet_path,
@@ -31,7 +29,6 @@ from nexora.faces.recognize import (
     DEFAULT_THRESHOLD,
     DEFAULT_SFACE_PATH,
     align_and_crop,
-    cosine_similarity,
     embed_face,
     get_recognizer,
 )

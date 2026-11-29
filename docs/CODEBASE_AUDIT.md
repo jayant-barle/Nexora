@@ -46,10 +46,34 @@ Backup references created prior to cleanup:
 | Route (`data-room-panel`) | Implementation Status on `feature/magical-world-ui` | Backend / Bridge Wiring |
 |---|---|---|
 | `dashboard` (alias `treehouse`) | Complete Dark 3D Glassmorphism + Electric Lime UI, NEXORA orbital SVG logo, hover-only ambient lime card illumination, empty-workspace provenance notice, real-data gauges/charts | `get_app_state`, `get_main_hall_summary`, `pick_source_folder`, `pick_dest_folder`, `start_face_scan` |
-| `main-hall` (Workspace Overview) | Complete workspace status rows & recent activity feed | `get_main_hall_summary` |
+| `main-hall` (Workspace Overview) | **Removed** (obsolete duplicate of Dashboard) | Removed from `index.html`, `router.js`, and `base.css` |
 | `library` (File Explorer) | Complete top-level archive browser, search, category filter, server-side pagination, metadata inspector | `list_source_files`, `inspect_source_file`, `pick_source_folder` |
 | `photo-garden` (Photos & People) | Complete people cards, scan controls, merge suggestions, guarded Name/Merge/Split modals, unreadable/withheld/no-faces reports, toast errors | `get_people_state`, `start_face_scan`, `name_group`, `split_group`, `merge_groups`, `dismiss_suggested_merge` |
 | `crystal-chamber` (Safety & Restrictions) | Complete read-only safety policy disclosure | `get_crystal_chamber_status` |
-| `potion-workshop` (File Organizer) | Placeholder panel ("Ready for migration after Dashboard review") | Underlying bridge APIs (`build_preview`, `confirm_and_run_moves`) implemented & tested; full interactive UI remains in `--classic` Tkinter |
-| `memory-room` (Activity & History) | Placeholder panel ("Ready for migration after Dashboard review") | Underlying bridge API (`list_activity_logs`) implemented & tested; full log view available via Dashboard/Main Hall & `--classic` |
-| `secret-vault` (Settings & Privacy) | Placeholder panel ("Ready for migration after Dashboard review") | Underlying bridge API (`execute_undo`) implemented & tested; full undo recovery available in `--classic` |
+| `potion-workshop` (File Organizer) | Live-wired | Wired to `start_preview`, `get_preview_state`, `reject_preview`, and `approve_move` with confirmation modal |
+| `memory-room` (Activity & History) | Live-wired | Wired to `list_activity_logs` |
+| `secret-vault` (Settings & Privacy) | Live-wired | Wired to `get_undo_status` and `execute_undo` with confirmation modal |
+
+---
+
+## Follow-up Cleanup Executed (2026-11-29, branch `fix/dashboard-ui-cleanup`)
+
+### Deleted Files
+- `nexora/web/static/assets/svg/forest-scene.svg`
+- `nexora/web/static/assets/svg/library-shelf.svg`
+- `nexora/web/static/assets/svg/photo-garden.svg`
+
+### Removed Symbols & Markup
+- `nexora/web/static/index.html`: removed hidden `main-hall` section (`#kpi-*`, `#hall-*`).
+- `nexora/web/static/js/router.js`: removed `renderMainHall()` and `"main-hall"` route/title.
+- `nexora/web/bridge.py`: removed `NexoraBridgeApi.get_media_data_url()` and unused `import base64` (preserving `/api/media`, `render_media_jpeg()`, and `is_allowed_media_path()`).
+- `nexora/faces/detect.py`: removed unused `import os` (kept side-effect `import pillow_heif`).
+- `nexora/plan.py`: removed unused `import re`.
+- `nexora/faces/groups.py`: removed unused imports `IMAGE_EXTENSIONS`, `MIN_FACE_SIZE`, `MAX_ASPECT_RATIO`, `cosine_similarity`.
+
+### Removed Orphaned CSS Selectors (`nexora/web/static/css/base.css`)
+- `.nx-hall-grid`, `.nx-stat-rows`, `.nx-stat-row`, `.nx-stat-val`, `.nx-activity-list`, `.nx-activity-row`
+
+### Retained (Uncertain / Classic Mode)
+- `nexora/ui.py` (`--classic` Tkinter fallback) and `nexora/theme.py` retained intact for classic-mode parity.
+- `NexoraBridgeApi.build_preview()` retained synchronously for existing callers/tests alongside new background `start_preview()`.

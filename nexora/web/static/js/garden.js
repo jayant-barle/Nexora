@@ -20,7 +20,8 @@
     galleryTimer: null,
     modalAction: null,
     lastOverview: null,
-    lastCards: []
+    lastCards: [],
+    wasScanRunning: false
   };
 
   function el(id) {
@@ -176,17 +177,26 @@
       updateScanControlsUI(job);
       if (global.NexoraRouter) global.NexoraRouter.refreshAppState();
 
-      if (!job.running) {
+      if (job.running && job.kind === "scan") {
+        state.wasScanRunning = true;
+      } else if (!job.running) {
         stopPollingScan();
-        refreshPeopleAndReports();
-        if (state.activeTab === "gallery") refreshGallery(true);
-        if (job.kind === "scan" && job.error) {
-          toast("Scan stopped with error: " + job.error, "error");
-        } else if (job.kind === "scan" && job.last_result) {
-          toast(job.status_text || "Scan complete!", "celebrate");
+        if (state.wasScanRunning) {
+          state.wasScanRunning = false;
+          refreshPeopleAndReports();
+          if (state.activeTab === "gallery") refreshGallery(true);
+          if (job.kind === "scan" && job.error) {
+            toast("Scan stopped with error: " + job.error, "error");
+          } else if (job.kind === "scan" && job.last_result) {
+            toast(job.status_text || "Scan complete!", "celebrate");
+          }
         }
       }
       return job;
+    }).catch(function (err) {
+      stopPollingScan();
+      state.wasScanRunning = false;
+      toast("Scan status error: " + (err && err.message ? err.message : "Bridge unavailable"), "error");
     });
   }
 
@@ -208,6 +218,7 @@
         toast(errMsg, "error");
         return;
       }
+      state.wasScanRunning = true;
       toast("Scanning top-level photos and videos for people...", "info");
       pollScanStatusOnce();
       startScanPolling();
@@ -918,6 +929,7 @@
   global.NexoraGarden = {
     refresh: refreshAll,
     switchSubTab: switchSubTab,
+    confirm: openConfirmationModal,
     closeModal: closeModal,
     getState: function () { return state; }
   };

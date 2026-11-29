@@ -60,11 +60,7 @@
         <button class="nx-nav-item" type="button" data-room-target="crystal-chamber">
           <svg class="nx-nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           Safety Policy
-          <span class="nx-nav-tag">Restricted</span>
         </button>
-        <div class="nx-safety-card-mini">
-          SHA-256 verified moves with full Undo. Zero deletion or overwrite.
-        </div>
       </div>
     </aside>
 
@@ -97,7 +93,6 @@
           <div class="nx-dash-header">
             <div style="min-width: 0;">
               <h2 class="nx-card-title" style="font-size: 20px;">Workspace Intelligence</h2>
-              <p class="nx-dash-subtitle">Metrics read directly from local <span class="nx-mono">runs/</span> history and face cache.</p>
             </div>
             <div class="nx-action-inline">
               <button class="nx-btn" type="button" data-room-target="library">Open File Explorer</button>
@@ -112,7 +107,6 @@
               <strong id="dash-notice-title">No source workspace selected</strong>
               <span id="dash-notice-pill" class="nx-pill-badge">Waiting for folder</span>
             </div>
-            <p id="dash-notice-body" class="nx-muted" style="margin: 4px 0 0;">Select a source folder below to inspect top-level files or run a fresh face scan.</p>
           </div>
 
           <!-- Source & Destination Folder Selectors -->
@@ -256,7 +250,6 @@
               <div class="nx-mini-elevated">
                 <div class="nx-card-header" style="margin-bottom: 6px;">
                   <div>
-                    <div class="nx-muted" style="font-size: 11px;">Indexed Breakdown</div>
                     <h3 class="nx-card-title" style="font-size: 15px;">Media Composition</h3>
                   </div>
                   <button class="nx-btn" type="button" data-room-target="library" style="padding: 5px 10px;">Explore</button>
@@ -273,7 +266,6 @@
               <div class="nx-mini-elevated">
                 <div class="nx-card-header" style="margin-bottom: 6px;">
                   <div>
-                    <div class="nx-muted" style="font-size: 11px;">Face Recognition Queue</div>
                     <h3 class="nx-card-title" style="font-size: 15px;">Review &amp; Naming</h3>
                   </div>
                   <button class="nx-btn nx-btn-lavender" type="button" data-room-target="photo-garden" style="padding: 5px 10px;">Review</button>
@@ -291,7 +283,6 @@
                   <h3 class="nx-card-title">Workspace Distribution</h3>
                   <div class="nx-muted" id="dash-chart-subtitle">Saved cache counts · no active source</div>
                 </div>
-                <span id="dash-chart-peak-pill" class="nx-pill-badge">No data</span>
               </div>
               <div id="dash-barchart" class="nx-barchart" aria-label="Workspace Distribution Bar Chart"></div>
             </div>
@@ -360,77 +351,10 @@
                 </button>
               </div>
 
-              <div class="nx-muted" style="font-weight: 600; margin-bottom: 8px;">People Identities (Cache)</div>
+              <div class="nx-muted" style="font-weight: 600; margin-bottom: 8px;">People Identities</div>
               <div id="dash-people-chips" class="nx-people-chips">
                 <span class="nx-muted">Loading cached identities...</span>
               </div>
-            </div>
-          </div>
-
-          <div class="nx-safety-strip">
-            <span>Subfolders skipped · File modified dates ignored · Preview &amp; Approve required before moving</span>
-            <button class="nx-btn" type="button" data-room-target="crystal-chamber">Safety Policy</button>
-          </div>
-        </section>
-
-        <!-- Recoverable Existing Screens (Preserved intact during staged migration) -->
-        <section class="nx-room-view" data-room-panel="main-hall" hidden>
-          <div class="nx-card">
-            <div class="nx-card-header">
-              <div>
-                <h2 class="nx-card-title">Workspace Overview</h2>
-                <div class="nx-muted">Live metrics and audit records read directly from your local runs folder.</div>
-              </div>
-              <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
-            </div>
-            <div class="nx-kpi-grid" style="margin-bottom: 0;">
-              <div class="nx-kpi"><div class="nx-kpi-num" id="kpi-indexed">0</div><div class="nx-kpi-label">Indexed Media (Cache)</div></div>
-              <div class="nx-kpi"><div class="nx-kpi-num" id="kpi-people">0</div><div class="nx-kpi-label">Visible People Groups</div></div>
-              <div class="nx-kpi"><div class="nx-kpi-num" id="kpi-named">0</div><div class="nx-kpi-label">Named People</div></div>
-              <div class="nx-kpi"><div class="nx-kpi-num" id="kpi-unreadable">0</div><div class="nx-kpi-label">Unreadable Files</div></div>
-            </div>
-          </div>
-
-          <div class="nx-hall-grid">
-            <div class="nx-card">
-              <div class="nx-card-header">
-                <h3 class="nx-card-title">Cached Media &amp; People Groups</h3>
-                <button class="nx-btn" type="button" data-room-target="photo-garden">Open Photos &amp; People</button>
-              </div>
-              <div class="nx-stat-rows">
-                <div class="nx-stat-row"><span>Cached Images</span><span class="nx-stat-val" id="hall-images-count">0</span></div>
-                <div class="nx-stat-row"><span>Cached Videos</span><span class="nx-stat-val" id="hall-videos-count">0</span></div>
-                <div class="nx-stat-row"><span>Cached Media Size</span><span class="nx-stat-val" id="hall-cached-size">0.0 KB</span></div>
-                <div class="nx-stat-row"><span>Review / Unnamed</span><span class="nx-stat-val" id="hall-unnamed-review">0 / 0</span></div>
-              </div>
-              <div id="hall-people-chips" class="nx-people-chips"></div>
-            </div>
-
-            <div class="nx-card">
-              <div class="nx-card-header">
-                <h3 class="nx-card-title">Workspace Status &amp; Quick Actions</h3>
-              </div>
-              <div class="nx-stat-rows">
-                <div class="nx-stat-row"><span>Source Folder</span><span class="nx-stat-val" id="hall-source-status">Not selected</span></div>
-                <div class="nx-stat-row"><span>Destination Folder</span><span class="nx-stat-val" id="hall-dest-status">Not selected</span></div>
-                <div class="nx-stat-row"><span>Active Preview Plan</span><span class="nx-stat-val" id="hall-plan-status">No preview built</span></div>
-                <div class="nx-stat-row"><span>Undo Recovery</span><span class="nx-stat-val" id="hall-undo-status">No active run log</span></div>
-              </div>
-              <div class="nx-quick-actions">
-                <button class="nx-btn nx-btn-primary" type="button" data-room-target="potion-workshop">File Organizer</button>
-                <button class="nx-btn" type="button" data-room-target="library">File Explorer</button>
-                <button class="nx-btn nx-btn-lavender" type="button" data-room-target="secret-vault">Settings &amp; Privacy</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="nx-card">
-            <div class="nx-card-header">
-              <h3 class="nx-card-title">Recent Organization &amp; Scan Activity</h3>
-              <button class="nx-btn" type="button" data-room-target="memory-room">Open Activity &amp; History</button>
-            </div>
-            <div id="hall-activity-list" class="nx-activity-list">
-              <p class="nx-muted" style="margin: 0;">Loading recent logs...</p>
             </div>
           </div>
         </section>
@@ -698,36 +622,88 @@
           </div>
         </section>
 
-        <!-- File Organizer (Screen scheduled after Dashboard approval) -->
+        <!-- File Organizer -->
         <section class="nx-room-view" data-room-panel="potion-workshop" hidden>
           <div class="nx-card">
             <div class="nx-card-header">
-              <h2 class="nx-card-title">File Organizer</h2>
-              <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              <div>
+                <h2 class="nx-card-title">File Organizer</h2>
+                <div id="org-status-text" class="nx-muted">Preview planned moves before any file is touched.</div>
+              </div>
+              <div class="nx-action-inline">
+                <button id="org-preview-btn" class="nx-btn nx-btn-primary" type="button">Preview Plan</button>
+                <button id="org-approve-btn" class="nx-btn" type="button" disabled>Approve &amp; Move</button>
+                <button id="org-reject-btn" class="nx-btn" type="button" disabled>Reject Plan</button>
+                <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              </div>
             </div>
-            <p class="nx-muted">Ready for migration after Dashboard review: Preview plan, Approve, Reject, and SHA-256 verified moves.</p>
+            <div class="nx-kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 14px;">
+              <div class="nx-kpi"><div class="nx-kpi-label">Ready to Move</div><div class="nx-kpi-value" id="org-kpi-ready">0</div></div>
+              <div class="nx-kpi"><div class="nx-kpi-label">Skipped</div><div class="nx-kpi-value" id="org-kpi-skipped">0</div></div>
+              <div class="nx-kpi"><div class="nx-kpi-label">Refused</div><div class="nx-kpi-value" id="org-kpi-refused">0</div></div>
+            </div>
+            <div class="nx-table-wrap">
+              <table class="nx-table">
+                <thead>
+                  <tr><th>Source File</th><th>Destination</th><th>Matched By</th><th>Status</th></tr>
+                </thead>
+                <tbody id="org-preview-tbody">
+                  <tr><td colspan="4" class="nx-muted">Click Preview Plan to inspect planned moves.</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
-        <!-- Activity & History (Screen scheduled after Dashboard approval) -->
+        <!-- Activity & History -->
         <section class="nx-room-view" data-room-panel="memory-room" hidden>
           <div class="nx-card">
             <div class="nx-card-header">
-              <h2 class="nx-card-title">Activity &amp; History</h2>
-              <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              <div>
+                <h2 class="nx-card-title">Activity &amp; History</h2>
+                <div class="nx-muted">Move run logs and face scan history in <span class="nx-mono">runs/</span></div>
+              </div>
+              <div class="nx-action-inline">
+                <button id="hist-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              </div>
             </div>
-            <p class="nx-muted">Ready for migration after Dashboard review: full run log and scan history view.</p>
+            <div class="nx-table-wrap">
+              <table class="nx-table">
+                <thead>
+                  <tr><th>Run / Log</th><th>Details</th><th>Status</th></tr>
+                </thead>
+                <tbody id="hist-tbody">
+                  <tr><td colspan="3" class="nx-muted">Loading activity logs...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
-        <!-- Settings & Privacy (Screen scheduled after Dashboard approval) -->
+        <!-- Settings & Privacy (Undo Recovery & Corrupt Backups) -->
         <section class="nx-room-view" data-room-panel="secret-vault" hidden>
           <div class="nx-card">
             <div class="nx-card-header">
-              <h2 class="nx-card-title">Settings &amp; Privacy</h2>
-              <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              <div>
+                <h2 class="nx-card-title">Settings &amp; Privacy</h2>
+                <div class="nx-muted">Latest run Undo recovery and corrupt cache backups</div>
+              </div>
+              <div class="nx-action-inline">
+                <button id="undo-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button id="undo-execute-btn" class="nx-btn nx-btn-primary" type="button" disabled>Undo Latest Run</button>
+                <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              </div>
             </div>
-            <p class="nx-muted">Ready for migration after Dashboard review: full-run Undo recovery and corrupt backup inspection.</p>
+            <div class="nx-banner-safe" style="margin-bottom: 14px;">
+              <strong id="undo-summary-text">Checking undo availability...</strong>
+            </div>
+            <div>
+              <div class="nx-muted" style="font-weight: 600; margin-bottom: 8px;">Corrupt Backup Files</div>
+              <div id="undo-backups-list" class="nx-people-chips">
+                <span class="nx-muted">None</span>
+              </div>
+            </div>
           </div>
         </section>
 

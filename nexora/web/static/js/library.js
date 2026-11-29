@@ -21,7 +21,8 @@
     subfoldersSkipped: 0,
     typeCounts: { all: 0, image: 0, video: 0, other: 0 },
     selectedPath: null,
-    searchTimer: null
+    searchTimer: null,
+    requestSeq: 0
   };
 
   function el(id) {
@@ -316,11 +317,13 @@
       state.page = 1;
     }
 
+    var reqId = ++state.requestSeq;
     var srcBadge = el("lib-source-badge");
     showShelfState("loading");
 
     return global.NexoraApi.call("list_source_files", state.query, state.fileType, state.page, PAGE_SIZE)
       .then(function (res) {
+        if (reqId !== state.requestSeq) return res;
         if (!res || !res.ok) {
           updateCategoryCounts({ all: 0, image: 0, video: 0, other: 0 });
           showShelfState("error", (res && res.error) || "Could not load source folder.");
@@ -369,6 +372,7 @@
         return res;
       })
       .catch(function (err) {
+        if (reqId !== state.requestSeq) return;
         showShelfState("error", err && err.message ? err.message : "Failed to load Magical Library.");
         resetDesk("Unable to inspect files while folder listing is unavailable.");
       });
@@ -451,10 +455,22 @@
 
   document.addEventListener("DOMContentLoaded", bindLibraryEvents);
 
+  function searchFromTopbar(query) {
+    if (state.searchTimer) {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = null;
+    }
+    state.query = query || "";
+    state.page = 1;
+    var searchInput = el("lib-search-input");
+    if (searchInput) searchInput.value = state.query;
+  }
+
   global.NexoraLibrary = {
     refresh: refreshLibrary,
     inspectFile: inspectFile,
     resetFilters: resetFilters,
+    searchFromTopbar: searchFromTopbar,
     getState: function () { return state; }
   };
 })(window);
