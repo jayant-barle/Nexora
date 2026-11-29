@@ -7,7 +7,6 @@
 
   var ROOM_TITLES = {
     "dashboard": "Dashboard",
-    "main-hall": "Workspace Overview",
     "library": "File Explorer",
     "photo-garden": "Photos & People",
     "potion-workshop": "File Organizer",
@@ -52,7 +51,7 @@
       panel.hidden = panel.dataset.roomPanel !== target;
     });
 
-    if (target === "dashboard" || target === "main-hall" || target === "crystal-chamber" || target === "library" || target === "photo-garden") {
+    if (target === "dashboard" || target === "crystal-chamber" || target === "library" || target === "photo-garden") {
       refreshRoomData(target);
     }
   }
@@ -355,81 +354,10 @@
     renderPeopleChips(el("dash-people-chips"), data.people_preview || []);
   }
 
-  function renderMainHall(data) {
-    if (!data || !data.ok) return;
-    if (el("kpi-indexed")) el("kpi-indexed").textContent = String(data.indexed_total);
-    if (el("kpi-people")) el("kpi-people").textContent = String(data.visible_people);
-    if (el("kpi-named")) el("kpi-named").textContent = String(data.named_people);
-    if (el("kpi-unreadable")) el("kpi-unreadable").textContent = String(data.unreadable_count);
-
-    if (el("hall-images-count")) el("hall-images-count").textContent = String(data.indexed_images || 0);
-    if (el("hall-videos-count")) el("hall-videos-count").textContent = String(data.indexed_videos || 0);
-    if (el("hall-cached-size")) el("hall-cached-size").textContent = data.indexed_size_formatted || "0.0 KB";
-    if (el("hall-unnamed-review")) {
-      el("hall-unnamed-review").textContent = (data.needs_review_count || 0) + " review / " + (data.unnamed_people || 0) + " unnamed";
-    }
-
-    var appSt = data.app_state || {};
-    var pCounts = appSt.plan_counts || {};
-    if (el("hall-source-status")) el("hall-source-status").textContent = appSt.source_dir ? "Selected" : "Not selected";
-    if (el("hall-dest-status")) el("hall-dest-status").textContent = appSt.dest_dir ? "Selected" : "Not selected";
-    if (el("hall-plan-status")) {
-      el("hall-plan-status").textContent = appSt.has_active_plan
-        ? (pCounts.ready || 0) + " ready, " + (pCounts.skipped || 0) + " skipped"
-        : "No preview built";
-    }
-    if (el("hall-undo-status")) {
-      el("hall-undo-status").textContent = appSt.can_undo ? "Available (" + appSt.active_undo_run + ")" : "No active run log";
-    }
-
-    renderPeopleChips(el("hall-people-chips"), data.people_preview || []);
-
-    var actWrap = el("hall-activity-list");
-    if (!actWrap) return;
-    actWrap.innerHTML = "";
-    var entries = data.recent_activity || [];
-    if (entries.length === 0) {
-      var emptyAct = document.createElement("p");
-      emptyAct.className = "nx-muted";
-      emptyAct.style.margin = "0";
-      emptyAct.textContent = "No scan logs or organization runs recorded in runs/ yet.";
-      actWrap.appendChild(emptyAct);
-    } else {
-      entries.forEach(function (entry) {
-        var row = document.createElement("div");
-        row.className = "nx-activity-row";
-        var left = document.createElement("div");
-        var title = document.createElement("strong");
-        title.textContent = entry.id || entry.kind;
-        var detail = document.createElement("div");
-        detail.className = "nx-muted";
-        detail.textContent = entry.kind === "move_run"
-          ? entry.moved_count + " file(s) moved at " + entry.timestamp
-          : (entry.summary || "Scan recorded");
-        left.appendChild(title);
-        left.appendChild(detail);
-
-        var badge = document.createElement("span");
-        badge.className = "nx-pill-badge";
-        if (entry.kind === "move_run") {
-          badge.classList.add(entry.undone ? "is-warn" : "is-good");
-          badge.textContent = entry.undone ? "Undone" : "Move Run";
-        } else {
-          badge.classList.add("is-accent");
-          badge.textContent = "Face Scan";
-        }
-        row.appendChild(left);
-        row.appendChild(badge);
-        actWrap.appendChild(row);
-      });
-    }
-  }
-
   function refreshRoomData(roomId) {
-    if (roomId === "dashboard" || roomId === "main-hall") {
+    if (roomId === "dashboard") {
       return global.NexoraApi.call("get_main_hall_summary").then(function (data) {
         renderDashboard(data);
-        renderMainHall(data);
         return data;
       });
     } else if (roomId === "library") {

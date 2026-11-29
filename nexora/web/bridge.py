@@ -7,7 +7,6 @@ Python. JavaScript never receives unrestricted filesystem access.
 
 from __future__ import annotations
 
-import base64
 import io
 import json
 import os
@@ -221,17 +220,6 @@ class NexoraBridgeApi:
             buf = io.BytesIO()
             rgb.save(buf, format="JPEG", quality=85)
             return buf.getvalue()
-
-    def get_media_data_url(self, path_str: str, max_size: int = 360) -> dict[str, Any]:
-        """Bridge helper returning a scaled JPEG data URL for an allowlisted image."""
-        try:
-            jpg_bytes = self.render_media_jpeg(path_str, max_size=max_size)
-            b64 = base64.b64encode(jpg_bytes).decode("ascii")
-            return {"ok": True, "data_url": f"data:image/jpeg;base64,{b64}"}
-        except PermissionError as err:
-            return {"ok": False, "error": str(err)}
-        except Exception as err:
-            return {"ok": False, "error": f"Could not preview image: {err}"}
 
     # ------------------------------------------------------------------
     # Global state & folder selection APIs

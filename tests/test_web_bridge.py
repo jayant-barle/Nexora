@@ -103,16 +103,19 @@ def test_bridge_media_allowlist_blocks_arbitrary_paths(tmp_path: Path) -> None:
     # Allowed: top-level source image and face crop
     assert api.is_allowed_media_path(img_src) is True
     assert api.is_allowed_media_path(img_crop) is True
-    data_res = api.get_media_data_url(str(img_src))
-    assert data_res["ok"] is True
-    assert data_res["data_url"].startswith("data:image/jpeg;base64,")
+    jpeg_bytes = api.render_media_jpeg(str(img_src))
+    assert jpeg_bytes[:2] == b"\xff\xd8"
+    media_url = api.media_url(img_src)
+    assert media_url is not None and media_url.startswith("/api/media?token=")
 
     # Blocked: outside folder, nested subfolder, non-image text file, null byte
     assert api.is_allowed_media_path(outside) is False
     assert api.is_allowed_media_path(img_nested) is False
     assert api.is_allowed_media_path(txt_src) is False
     assert api.is_allowed_media_path(str(img_src) + "\x00") is False
-    assert api.get_media_data_url(str(outside))["ok"] is False
+    import pytest
+    with pytest.raises(PermissionError):
+        api.render_media_jpeg(str(outside))
 
 
 def test_bridge_library_crystal_chamber_and_main_hall(tmp_path: Path) -> None:
@@ -368,22 +371,7 @@ def test_web_app_static_routes_and_media_token_security(tmp_path: Path) -> None:
     assert st_idx.startswith("200")
     assert b"dashboard-panel" in idx_body
     assert b"nx-sidebar" in idx_body
-
-    st_svg, hdrs_svg, svg_body = call_wsgi("/static/assets/svg/forest-scene.svg")
-    assert st_svg.startswith("200")
-    assert any("image/svg+xml" in v for k, v in hdrs_svg if k.lower() == "content-type")
-    import xml.etree.ElementTree as ET
-    ET.fromstring(svg_body.decode("utf-8"))
-    for room in (
-        b"main-hall",
-        b"library",
-        b"photo-garden",
-        b"potion-workshop",
-        b"memory-room",
-        b"secret-vault",
-        b"crystal-chamber",
-    ):
-        assert room in svg_body
+    assert b"data-room-panel=\"main-hall\"" not in idx_body
 
     st_css, hdrs_css, css_body = call_wsgi("/static/css/tokens.css")
     assert st_css.startswith("200")
@@ -392,21 +380,28 @@ def test_web_app_static_routes_and_media_token_security(tmp_path: Path) -> None:
     assert b"--nx-accent: #B5FF3B" in css_body
     assert b"--nx-card: #202321" in css_body
 
-    st_lib_svg, _, lib_svg_body = call_wsgi("/static/assets/svg/library-shelf.svg")
-    assert st_lib_svg.startswith("200")
-    ET.fromstring(lib_svg_body.decode("utf-8"))
+    st_base_css, _, base_css_body = call_wsgi("/static/css/base.css")
+    assert st_base_css.startswith("200")
+    assert b".nx-sidebar" in base_css_body
+
+    st_rtr_js, _, rtr_js_body = call_wsgi("/static/js/router.js")
+    assert st_rtr_js.startswith("200")
+    assert b"NexoraRouter" in rtr_js_body
 
     st_lib_js, _, lib_js_body = call_wsgi("/static/js/library.js")
     assert st_lib_js.startswith("200")
     assert b"NexoraLibrary" in lib_js_body
 
-    st_gar_svg, _, gar_svg_body = call_wsgi("/static/assets/svg/photo-garden.svg")
-    assert st_gar_svg.startswith("200")
-    ET.fromstring(gar_svg_body.decode("utf-8"))
-
     st_gar_js, _, gar_js_body = call_wsgi("/static/js/garden.js")
     assert st_gar_js.startswith("200")
     assert b"NexoraGarden" in gar_js_body
+
+    # Valid authenticated /api/media request -> 200 image/jpeg
+    q_valid = urllib.parse.urlencode({"path": str(crop), "token": api.session_token})
+    st_ok, hdrs_ok, img_body = call_wsgi("/api/media", q_valid)
+    assert st_ok.startswith("200")
+    assert any("image/jpeg" in v for k, v in hdrs_ok if k.lower() == "content-type")
+    assert img_body[:2] == b"\xff\xd8"
 
     # Path traversal using '..' out of face_crops -> 403
     trav_path = str(crops / ".." / ".." / "outside.jpg")
