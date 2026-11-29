@@ -622,36 +622,88 @@
           </div>
         </section>
 
-        <!-- File Organizer (Screen scheduled after Dashboard approval) -->
+        <!-- File Organizer -->
         <section class="nx-room-view" data-room-panel="potion-workshop" hidden>
           <div class="nx-card">
             <div class="nx-card-header">
-              <h2 class="nx-card-title">File Organizer</h2>
-              <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              <div>
+                <h2 class="nx-card-title">File Organizer</h2>
+                <div id="org-status-text" class="nx-muted">Preview planned moves before any file is touched.</div>
+              </div>
+              <div class="nx-action-inline">
+                <button id="org-preview-btn" class="nx-btn nx-btn-primary" type="button">Preview Plan</button>
+                <button id="org-approve-btn" class="nx-btn" type="button" disabled>Approve &amp; Move</button>
+                <button id="org-reject-btn" class="nx-btn" type="button" disabled>Reject Plan</button>
+                <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              </div>
             </div>
-            <p class="nx-muted">Ready for migration after Dashboard review: Preview plan, Approve, Reject, and SHA-256 verified moves.</p>
+            <div class="nx-kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 14px;">
+              <div class="nx-kpi"><div class="nx-kpi-label">Ready to Move</div><div class="nx-kpi-value" id="org-kpi-ready">0</div></div>
+              <div class="nx-kpi"><div class="nx-kpi-label">Skipped</div><div class="nx-kpi-value" id="org-kpi-skipped">0</div></div>
+              <div class="nx-kpi"><div class="nx-kpi-label">Refused</div><div class="nx-kpi-value" id="org-kpi-refused">0</div></div>
+            </div>
+            <div class="nx-table-wrap">
+              <table class="nx-table">
+                <thead>
+                  <tr><th>Source File</th><th>Destination</th><th>Matched By</th><th>Status</th></tr>
+                </thead>
+                <tbody id="org-preview-tbody">
+                  <tr><td colspan="4" class="nx-muted">Click Preview Plan to inspect planned moves.</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
-        <!-- Activity & History (Screen scheduled after Dashboard approval) -->
+        <!-- Activity & History -->
         <section class="nx-room-view" data-room-panel="memory-room" hidden>
           <div class="nx-card">
             <div class="nx-card-header">
-              <h2 class="nx-card-title">Activity &amp; History</h2>
-              <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              <div>
+                <h2 class="nx-card-title">Activity &amp; History</h2>
+                <div class="nx-muted">Move run logs and face scan history in <span class="nx-mono">runs/</span></div>
+              </div>
+              <div class="nx-action-inline">
+                <button id="hist-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              </div>
             </div>
-            <p class="nx-muted">Ready for migration after Dashboard review: full run log and scan history view.</p>
+            <div class="nx-table-wrap">
+              <table class="nx-table">
+                <thead>
+                  <tr><th>Run / Log</th><th>Details</th><th>Status</th></tr>
+                </thead>
+                <tbody id="hist-tbody">
+                  <tr><td colspan="3" class="nx-muted">Loading activity logs...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
-        <!-- Settings & Privacy (Screen scheduled after Dashboard approval) -->
+        <!-- Settings & Privacy (Undo Recovery & Corrupt Backups) -->
         <section class="nx-room-view" data-room-panel="secret-vault" hidden>
           <div class="nx-card">
             <div class="nx-card-header">
-              <h2 class="nx-card-title">Settings &amp; Privacy</h2>
-              <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              <div>
+                <h2 class="nx-card-title">Settings &amp; Privacy</h2>
+                <div class="nx-muted">Latest run Undo recovery and corrupt cache backups</div>
+              </div>
+              <div class="nx-action-inline">
+                <button id="undo-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button id="undo-execute-btn" class="nx-btn nx-btn-primary" type="button" disabled>Undo Latest Run</button>
+                <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
+              </div>
             </div>
-            <p class="nx-muted">Ready for migration after Dashboard review: full-run Undo recovery and corrupt backup inspection.</p>
+            <div class="nx-banner-safe" style="margin-bottom: 14px;">
+              <strong id="undo-summary-text">Checking undo availability...</strong>
+            </div>
+            <div>
+              <div class="nx-muted" style="font-weight: 600; margin-bottom: 8px;">Corrupt Backup Files</div>
+              <div id="undo-backups-list" class="nx-people-chips">
+                <span class="nx-muted">None</span>
+              </div>
+            </div>
           </div>
         </section>
 

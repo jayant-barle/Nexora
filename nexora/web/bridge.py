@@ -85,6 +85,8 @@ class NexoraBridgeApi:
         self._source_dir: Path | None = None
         self._dest_dir: Path | None = None
         self._current_plan: list[PlannedMove] = []
+        self._dir_cache_src: Path | None = None
+        self._dir_cache_entries: list[Path] = []
 
         self._cluster_manager = FaceClusterManager(json_path=self._runs_dir / "faces.json")
         self._people_manager = PeopleManager(self._cluster_manager)
@@ -167,6 +169,25 @@ class NexoraBridgeApi:
     def _find_latest_active_run_log(self) -> Path | None:
         """Find newest non-empty run_<ts>/run.log that has not already been undone."""
         return find_latest_active_run_log(self._runs_dir)
+
+    def _invalidate_dir_cache(self) -> None:
+        """Clear cached top-level directory listing so the next query rescans disk."""
+        with self._state_lock:
+            self._dir_cache_src = None
+            self._dir_cache_entries = []
+
+    def _get_top_level_entries(self, src: Path) -> list[Path]:
+        """Return sorted top-level entries for `src`, caching across keystrokes/pages."""
+        resolved = src.resolve()
+        with self._state_lock:
+            if self._dir_cache_src == resolved and self._dir_cache_entries:
+                return list(self._dir_cache_entries)
+        entries = sorted(src.iterdir(), key=lambda p: p.name.lower())
+        with self._state_lock:
+            if self._source_dir and self._source_dir.resolve() == resolved:
+                self._dir_cache_src = resolved
+                self._dir_cache_entries = list(entries)
+        return entries
 
     def media_url(self, file_path: str | Path | None) -> str | None:
         """Build an authenticated local HTTP media preview URL if path is allowlisted."""
@@ -288,6 +309,9 @@ class NexoraBridgeApi:
 
                 if new_src != self._source_dir or new_dst != self._dest_dir:
                     self._current_plan = []
+                if new_src != self._source_dir:
+                    self._dir_cache_src = None
+                    self._dir_cache_entries = []
 
                 self._source_dir = new_src
                 self._dest_dir = new_dst
@@ -444,7 +468,7 @@ class NexoraBridgeApi:
 
         q = (query or "").strip().lower()
         try:
-            entries = sorted(src.iterdir(), key=lambda p: p.name.lower())
+            entries = self._get_top_level_entries(src)
         except OSError as err:
             return {
                 "ok": False,
@@ -810,7 +834,7 @@ class NexoraBridgeApi:
 
             try:
                 src_resolved = src.resolve()
-                entries = sorted(src.iterdir(), key=lambda p: p.name.lower())
+                entries = self._get_top_level_entries(src)
             except OSError as err:
                 return {"ok": False, "has_source": True, "error": f"Could not read source folder: {err}"}
 
@@ -1302,6 +1326,38 @@ class NexoraBridgeApi:
             return {"ok": True}
         return {"ok": False, "error": "No scan is running."}
 
+    def start_preview(self) -> dict[str, Any]:
+        """Build the move preview plan on a background thread so large EXIF scans do not block UI."""
+        with self._state_lock:
+            src = self._source_dir
+            dst = self._dest_dir
+        if src is None or dst is None:
+            return {"ok": False, "error": "Please select both source and destination folders."}
+        if not self._begin_job("preview", "Building move preview plan..."):
+            return {"ok": False, "error": "Another task is currently running."}
+
+        def worker() -> None:
+            try:
+                with self._faces_lock:
+                    self._reload_faces_if_idle()
+                    face_data = self._people_manager.get_face_data_for_plan()
+                plan = build_plan(src, dst, face_data=face_data)
+                with self._state_lock:
+                    self._current_plan = plan
+                state = self.get_preview_state()
+                counts = state.get("counts") or {}
+                self._finish_job(
+                    f"Preview ready: {counts.get('ready', 0)} ready, {counts.get('skipped', 0)} skipped.",
+                    result=state,
+                )
+            except Exception as err:
+                with self._state_lock:
+                    self._current_plan = []
+                self._finish_job("Preview error", error=str(err))
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True, "started": True}
+
     def build_preview(self) -> dict[str, Any]:
         """Generate a move preview plan synchronously/safely from validated folders."""
         if self._is_job_running():
@@ -1397,6 +1453,7 @@ class NexoraBridgeApi:
         def worker() -> None:
             try:
                 summary = run_plan(plan, log_path)
+                self._invalidate_dir_cache()
                 with self._state_lock:
                     self._current_plan = []
                 if summary.get("stopped"):
@@ -1540,6 +1597,7 @@ class NexoraBridgeApi:
         def worker() -> None:
             try:
                 summary = undo_run(latest_log)
+                self._invalidate_dir_cache()
                 if summary.get("stopped"):
                     self._finish_job(
                         f"Undo stopped: {summary.get('reason')}",

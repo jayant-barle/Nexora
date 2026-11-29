@@ -51,7 +51,7 @@
       panel.hidden = panel.dataset.roomPanel !== target;
     });
 
-    if (target === "dashboard" || target === "crystal-chamber" || target === "library" || target === "photo-garden") {
+    if (target === "dashboard" || target === "crystal-chamber" || target === "library" || target === "photo-garden" || target === "potion-workshop" || target === "memory-room" || target === "secret-vault") {
       refreshRoomData(target);
     }
   }
@@ -354,6 +354,148 @@
     renderPeopleChips(el("dash-people-chips"), data.people_preview || []);
   }
 
+  function renderActivityRows(tbody, entries, emptyMsg) {
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    if (!entries || entries.length === 0) {
+      var emptyTr = document.createElement("tr");
+      var emptyTd = document.createElement("td");
+      emptyTd.colSpan = 3;
+      emptyTd.className = "nx-muted";
+      emptyTd.textContent = emptyMsg;
+      emptyTr.appendChild(emptyTd);
+      tbody.appendChild(emptyTr);
+      return;
+    }
+    entries.forEach(function (entry) {
+      var tr = document.createElement("tr");
+      var idTd = document.createElement("td");
+      idTd.className = "nx-mono";
+      idTd.textContent = entry.id || entry.kind;
+
+      var detTd = document.createElement("td");
+      detTd.className = "nx-muted";
+      detTd.textContent = entry.kind === "move_run"
+        ? entry.moved_count + " file(s) moved (" + entry.timestamp + ")"
+        : (entry.summary || "Scan recorded");
+
+      var stTd = document.createElement("td");
+      var badge = document.createElement("span");
+      badge.className = "nx-pill-badge";
+      if (entry.kind === "move_run") {
+        badge.classList.add(entry.undone ? "is-warn" : "is-good");
+        badge.textContent = entry.undone ? "Undone" : "Completed";
+      } else {
+        badge.classList.add("is-accent");
+        badge.textContent = "Face Scan";
+      }
+      stTd.appendChild(badge);
+      tr.appendChild(idTd);
+      tr.appendChild(detTd);
+      tr.appendChild(stTd);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderPreviewPlan(data) {
+    var counts = (data && data.counts) || {};
+    var ready = Number(counts.ready || 0);
+    var skipped = Number(counts.skipped || 0);
+    var refused = Number(counts.refused || 0);
+    var total = Number(counts.total || 0);
+
+    if (el("org-kpi-ready")) el("org-kpi-ready").textContent = String(ready);
+    if (el("org-kpi-skipped")) el("org-kpi-skipped").textContent = String(skipped);
+    if (el("org-kpi-refused")) el("org-kpi-refused").textContent = String(refused);
+    if (el("org-approve-btn")) el("org-approve-btn").disabled = ready <= 0;
+    if (el("org-reject-btn")) el("org-reject-btn").disabled = total <= 0;
+    if (el("org-status-text")) {
+      el("org-status-text").textContent = total > 0
+        ? ready + " ready, " + skipped + " skipped, " + refused + " refused."
+        : "Preview planned moves before any file is touched.";
+    }
+
+    var tbody = el("org-preview-tbody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    var rows = (data && data.rows) || [];
+    if (rows.length === 0) {
+      var tr0 = document.createElement("tr");
+      var td0 = document.createElement("td");
+      td0.colSpan = 4;
+      td0.className = "nx-muted";
+      td0.textContent = "Click Preview Plan to inspect planned moves.";
+      tr0.appendChild(td0);
+      tbody.appendChild(tr0);
+      return;
+    }
+    rows.slice(0, 200).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var td1 = document.createElement("td");
+      td1.className = "nx-mono";
+      td1.textContent = r.source_name || "";
+      var td2 = document.createElement("td");
+      td2.className = "nx-muted nx-mono";
+      td2.textContent = r.target_display || "-";
+      var td3 = document.createElement("td");
+      td3.textContent = r.matched_by || "";
+      var td4 = document.createElement("td");
+      var b = document.createElement("span");
+      b.className = "nx-pill-badge " + (r.status === "ready" ? "is-good" : (r.status === "refused" ? "is-warn" : ""));
+      b.textContent = r.reason ? r.status + ": " + r.reason : r.status;
+      td4.appendChild(b);
+      tr.appendChild(td1);
+      tr.appendChild(td2);
+      tr.appendChild(td3);
+      tr.appendChild(td4);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderUndoStatus(data) {
+    if (!data || !data.ok) return;
+    if (el("undo-execute-btn")) el("undo-execute-btn").disabled = !data.has_active_run;
+    if (el("undo-summary-text")) {
+      el("undo-summary-text").textContent = data.has_active_run
+        ? "Latest active run: " + data.run_id + " (" + (data.move_count || 0) + " moved file(s) ready to restore)"
+        : "No active move run available to undo.";
+    }
+    var wrap = el("undo-backups-list");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    var backups = data.corrupt_backups || [];
+    if (backups.length === 0) {
+      var none = document.createElement("span");
+      none.className = "nx-muted";
+      none.textContent = "No corrupt cache backups recorded.";
+      wrap.appendChild(none);
+      return;
+    }
+    backups.forEach(function (name) {
+      var chip = document.createElement("span");
+      chip.className = "nx-pill-badge is-warn";
+      chip.textContent = name;
+      wrap.appendChild(chip);
+    });
+  }
+
+  function pollJobUntilDone(expectedKind, onDone) {
+    var timer = setInterval(function () {
+      global.NexoraApi.call("get_job_status").then(function (job) {
+        if (!job.running) {
+          clearInterval(timer);
+          refreshAppState();
+          refreshRoomData("dashboard");
+          if (job.error) notify(job.error, "error");
+          else if (job.status_text) notify(job.status_text, "good");
+          if (onDone) onDone(job);
+        }
+      }).catch(function () {
+        clearInterval(timer);
+      });
+    }, 450);
+  }
+
   function refreshRoomData(roomId) {
     if (roomId === "dashboard") {
       return global.NexoraApi.call("get_main_hall_summary").then(function (data) {
@@ -361,9 +503,19 @@
         return data;
       });
     } else if (roomId === "library") {
-      if (global.NexoraLibrary) return global.NexoraLibrary.refresh(false);
+      if (global.NexoraLibrary) return global.NexoraLibrary.refresh(true);
     } else if (roomId === "photo-garden") {
-      if (global.NexoraGarden) return global.NexoraGarden.refresh(false);
+      if (global.NexoraGarden) return global.NexoraGarden.refresh(true);
+    } else if (roomId === "potion-workshop") {
+      return global.NexoraApi.call("get_preview_state").then(renderPreviewPlan);
+    } else if (roomId === "memory-room") {
+      return global.NexoraApi.call("list_activity_logs").then(function (data) {
+        if (data && data.ok) {
+          renderActivityRows(el("hist-tbody"), data.entries || [], "No scan logs or organization runs recorded in runs/ yet.");
+        }
+      });
+    } else if (roomId === "secret-vault") {
+      return global.NexoraApi.call("get_undo_status").then(renderUndoStatus);
     } else if (roomId === "crystal-chamber") {
       return global.NexoraApi.call("get_crystal_chamber_status").then(function (data) {
         if (!data || !data.ok) return;
@@ -393,10 +545,8 @@
       topSearch.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter") {
           ev.preventDefault();
-          var libInp = el("lib-search-input");
-          if (libInp) {
-            libInp.value = topSearch.value || "";
-            libInp.dispatchEvent(new Event("input", { bubbles: true }));
+          if (global.NexoraLibrary && global.NexoraLibrary.searchFromTopbar) {
+            global.NexoraLibrary.searchFromTopbar(topSearch.value || "");
           }
           navigateTo("library");
         }
@@ -426,6 +576,101 @@
             refreshRoomData("dashboard");
           }
         });
+      });
+    }
+
+    if (el("org-preview-btn")) {
+      el("org-preview-btn").addEventListener("click", function () {
+        el("org-preview-btn").disabled = true;
+        if (el("org-status-text")) el("org-status-text").textContent = "Building move preview plan...";
+        global.NexoraApi.call("start_preview").then(function (res) {
+          if (!res || !res.ok) {
+            el("org-preview-btn").disabled = false;
+            notify((res && res.error) || "Unable to start preview.", "error");
+            return;
+          }
+          pollJobUntilDone("preview", function (job) {
+            el("org-preview-btn").disabled = false;
+            if (job && job.last_result) renderPreviewPlan(job.last_result);
+            else refreshRoomData("potion-workshop");
+          });
+        }).catch(function (err) {
+          el("org-preview-btn").disabled = false;
+          notify(err && err.message ? err.message : "Preview error.", "error");
+        });
+      });
+    }
+
+    if (el("org-reject-btn")) {
+      el("org-reject-btn").addEventListener("click", function () {
+        global.NexoraApi.call("reject_preview").then(function () {
+          refreshRoomData("potion-workshop");
+          refreshAppState();
+          notify("Preview plan cleared.", "good");
+        });
+      });
+    }
+
+    if (el("org-approve-btn")) {
+      el("org-approve-btn").addEventListener("click", function () {
+        var readyCount = (el("org-kpi-ready") && el("org-kpi-ready").textContent) || "0";
+        var doMove = function () {
+          global.NexoraApi.call("approve_move", true).then(function (res) {
+            if (global.NexoraGarden) global.NexoraGarden.closeModal();
+            if (!res || !res.ok) {
+              notify((res && res.error) || "Could not start move.", "error");
+              return;
+            }
+            pollJobUntilDone("move", function () {
+              refreshRoomData("potion-workshop");
+            });
+          });
+        };
+        if (global.NexoraGarden && global.NexoraGarden.confirm) {
+          global.NexoraGarden.confirm({
+            title: "Approve & Move Files",
+            body: "Move " + readyCount + " planned file(s) with SHA-256 verification?",
+            confirmLabel: "Approve & Move",
+            onConfirm: doMove
+          });
+        }
+      });
+    }
+
+    if (el("hist-refresh-btn")) {
+      el("hist-refresh-btn").addEventListener("click", function () {
+        refreshRoomData("memory-room");
+      });
+    }
+
+    if (el("undo-refresh-btn")) {
+      el("undo-refresh-btn").addEventListener("click", function () {
+        refreshRoomData("secret-vault");
+      });
+    }
+
+    if (el("undo-execute-btn")) {
+      el("undo-execute-btn").addEventListener("click", function () {
+        var doUndo = function () {
+          global.NexoraApi.call("execute_undo", true).then(function (res) {
+            if (global.NexoraGarden) global.NexoraGarden.closeModal();
+            if (!res || !res.ok) {
+              notify((res && res.error) || "Could not start undo.", "error");
+              return;
+            }
+            pollJobUntilDone("undo", function () {
+              refreshRoomData("secret-vault");
+            });
+          });
+        };
+        if (global.NexoraGarden && global.NexoraGarden.confirm) {
+          global.NexoraGarden.confirm({
+            title: "Undo Latest Run",
+            body: (el("undo-summary-text") && el("undo-summary-text").textContent) || "Restore files from the latest run?",
+            confirmLabel: "Undo Run",
+            onConfirm: doUndo
+          });
+        }
       });
     }
   }
