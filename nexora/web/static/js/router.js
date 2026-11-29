@@ -153,11 +153,6 @@
       }
     });
 
-    var peakPill = el("dash-chart-peak-pill");
-    if (peakPill) {
-      peakPill.textContent = peakItem && maxVal > 0 ? ("Top: " + peakItem.label + " (" + peakItem.value + ")") : "No cache data";
-    }
-
     metrics.forEach(function (m) {
       var col = document.createElement("div");
       col.className = "nx-bar-col";
@@ -214,11 +209,6 @@
         if (el("dash-notice-title")) el("dash-notice-title").textContent = "No source workspace selected";
         if (el("dash-notice-pill")) {
           el("dash-notice-pill").textContent = indexedTotal > 0 ? "Saved Cache Only" : "Awaiting Folder";
-        }
-        if (el("dash-notice-body")) {
-          el("dash-notice-body").textContent = indexedTotal > 0 || visiblePeople > 0
-            ? "Numbers below reflect previously saved runs/faces.json cache (" + indexedTotal + " item(s), " + visiblePeople + " group(s)). No active scan has run in this session — choose a source folder below to inspect live files or start a fresh scan."
-            : "No source folder is selected and no saved face cache was found. Select a top-level source folder and same-drive destination folder below to get started.";
         }
       }
     }
