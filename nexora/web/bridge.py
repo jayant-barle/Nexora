@@ -33,6 +33,7 @@ from nexora.metadata import capture_date
 from nexora.mover import create_unique_run_folder, format_size as _format_size, run_plan
 from nexora.names import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extract_name, is_image_or_video
 from nexora.plan import PlannedMove, build_plan
+from nexora.settings import is_face_recognition_enabled, set_face_recognition_enabled
 from nexora.undo import find_latest_active_run_log, inspect_run_journal, undo_run
 
 SAFETY_FOOTER_TEXT = "Files are moved, not copied. Nothing is deleted."
@@ -279,6 +280,7 @@ class NexoraBridgeApi:
             },
             "can_undo": latest_run is not None and not job_copy["running"],
             "active_undo_run": latest_run.parent.name if latest_run else None,
+            "face_recognition_enabled": is_face_recognition_enabled(self._runs_dir),
             "unreadable_count": len(self._cluster_manager.unreadable),
             "corrupt_backup": (
                 self._cluster_manager.corrupt_backup_path.name
@@ -323,6 +325,24 @@ class NexoraBridgeApi:
                 }
         except ValueError as err:
             return {"ok": False, "error": str(err)}
+
+    def set_face_recognition(self, enabled: bool) -> dict[str, Any]:
+        """Persist the Use face recognition toggle and invalidate any active preview."""
+        if not isinstance(enabled, bool):
+            return {"ok": False, "error": "enabled must be a boolean."}
+        if self._is_job_running():
+            return {"ok": False, "error": "Another task is currently running."}
+
+        saved = set_face_recognition_enabled(enabled, runs_dir=self._runs_dir)
+        with self._state_lock:
+            had_plan = len(self._current_plan) > 0
+            self._current_plan = []
+        return {
+            "ok": True,
+            "face_recognition_enabled": saved,
+            "preview_cleared": had_plan,
+            "message": "Preview is out of date. Preview again before approving." if had_plan else "",
+        }
 
     def pick_folder(self, role: str = "source") -> dict[str, Any]:
         """Open native OS folder picker dialog and persist chosen source/dest folder."""
@@ -943,6 +963,47 @@ class NexoraBridgeApi:
 
     def get_people_state(self, query: str = "", sort_by: str = "Largest first") -> dict[str, Any]:
         """Return visible face groups, garden overview stats, suggestions, withheld, and unreadable report."""
+        if not is_face_recognition_enabled(self._runs_dir):
+            with self._state_lock:
+                has_source = self._source_dir is not None and self._source_dir.is_dir()
+            return {
+                "ok": True,
+                "face_recognition_enabled": False,
+                "message": "Face recognition is off. Turn it on in Sort & Move to see and manage people.",
+                "total_visible": 0,
+                "cards": [],
+                "suggestions": [],
+                "total_suggestions": 0,
+                "overview": {
+                    "total_cached_images": 0,
+                    "images_with_faces": 0,
+                    "images_without_faces": 0,
+                    "visible_people": 0,
+                    "named_people": 0,
+                    "unnamed_awaiting_review": 0,
+                    "needs_review_groups": 0,
+                    "unreadable_count": 0,
+                    "unsupported_source_count": 0,
+                    "has_source": has_source,
+                    "cache_exists": False,
+                    "data_origin": "disabled",
+                    "cache_source_label": "Face recognition is off",
+                    "corrupt_backup": None,
+                },
+                "withheld": {
+                    "needs_review_count": 0,
+                    "unnamed_count": 0,
+                    "hidden_group_count": 0,
+                    "needs_review_samples": [],
+                    "unnamed_samples": [],
+                    "hidden_group_samples": [],
+                    "no_faces_count": 0,
+                    "no_faces_samples": [],
+                },
+                "unreadable": [],
+                "unreadable_items": [],
+            }
+
         with self._faces_lock:
             self._reload_faces_if_idle()
             group_sizes = self._people_manager.get_group_sizes()
@@ -1080,6 +1141,7 @@ class NexoraBridgeApi:
 
         return {
             "ok": True,
+            "face_recognition_enabled": True,
             "total_visible": len(visible),
             "cards": cards,
             "suggestions": serialized_suggestions,
@@ -1278,6 +1340,11 @@ class NexoraBridgeApi:
 
     def start_scan(self) -> dict[str, Any]:
         """Start background stoppable face detection/clustering scan on source folder."""
+        if not is_face_recognition_enabled(self._runs_dir):
+            return {
+                "ok": False,
+                "error": "Face recognition is off. Turn it on in Sort & Move to scan people.",
+            }
         with self._state_lock:
             src = self._source_dir
         if src is None or not src.is_dir():
@@ -1338,10 +1405,13 @@ class NexoraBridgeApi:
 
         def worker() -> None:
             try:
-                with self._faces_lock:
-                    self._reload_faces_if_idle()
-                    face_data = self._people_manager.get_face_data_for_plan()
-                plan = build_plan(src, dst, face_data=face_data)
+                if is_face_recognition_enabled(self._runs_dir):
+                    with self._faces_lock:
+                        self._reload_faces_if_idle()
+                        face_data = self._people_manager.get_face_data_for_plan()
+                    plan = build_plan(src, dst, face_data=face_data)
+                else:
+                    plan = build_plan(src, dst, face_map=None, face_data=None)
                 with self._state_lock:
                     self._current_plan = plan
                 state = self.get_preview_state()
@@ -1369,10 +1439,13 @@ class NexoraBridgeApi:
             return {"ok": False, "error": "Please select both source and destination folders."}
 
         try:
-            with self._faces_lock:
-                self._reload_faces_if_idle()
-                face_data = self._people_manager.get_face_data_for_plan()
-            plan = build_plan(src, dst, face_data=face_data)
+            if is_face_recognition_enabled(self._runs_dir):
+                with self._faces_lock:
+                    self._reload_faces_if_idle()
+                    face_data = self._people_manager.get_face_data_for_plan()
+                plan = build_plan(src, dst, face_data=face_data)
+            else:
+                plan = build_plan(src, dst, face_map=None, face_data=None)
             with self._state_lock:
                 self._current_plan = plan
             return self.get_preview_state()
