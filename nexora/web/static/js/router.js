@@ -93,6 +93,14 @@
         topBadge.textContent = state.job.running ? "Running" : (state.has_active_plan ? "Plan Ready" : "Ready");
       }
 
+      var faceEnabled = state.face_recognition_enabled !== false;
+      var orgChk = el("org-face-toggle");
+      if (orgChk) orgChk.checked = faceEnabled;
+      var orgReason = el("org-face-reason");
+      if (orgReason) {
+        orgReason.textContent = faceEnabled ? "" : "Scan people disabled: face recognition is off.";
+      }
+
       return state;
     }).catch(function (err) {
       if (el("status-text")) el("status-text").textContent = "Bridge error: " + err.message;
@@ -597,6 +605,30 @@
           if (res && res.ok && !res.cancelled) {
             refreshAppState();
             refreshRoomData("dashboard");
+          }
+        });
+      });
+    }
+
+    if (el("org-face-toggle")) {
+      el("org-face-toggle").addEventListener("change", function () {
+        var enabled = Boolean(el("org-face-toggle").checked);
+        global.NexoraApi.call("set_face_recognition", enabled).then(function (res) {
+          if (!res || !res.ok) {
+            el("org-face-toggle").checked = !enabled;
+            notify((res && res.error) || "Could not update face recognition setting.", "error");
+            return;
+          }
+          if (res.preview_cleared) {
+            renderPreviewPlan({ counts: { ready: 0, skipped: 0, refused: 0, total: 0 }, rows: [] });
+            if (el("org-status-text")) {
+              el("org-status-text").textContent = "Preview is out of date. Preview again before approving.";
+            }
+            notify("Preview is out of date. Preview again before approving.", "good");
+          }
+          refreshAppState();
+          if (global.NexoraGarden && global.NexoraGarden.refresh) {
+            global.NexoraGarden.refresh(true);
           }
         });
       });

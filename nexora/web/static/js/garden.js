@@ -21,7 +21,8 @@
     modalAction: null,
     lastOverview: null,
     lastCards: [],
-    wasScanRunning: false
+    wasScanRunning: false,
+    faceRecognitionEnabled: true
   };
 
   function el(id) {
@@ -139,24 +140,29 @@
     var fillEl = el("garden-scan-progress-fill");
     var isRunning = Boolean(job && job.running);
     var isScan = Boolean(job && job.kind === "scan");
+    var faceOn = state.faceRecognitionEnabled !== false;
 
     if (startBtn) {
-      startBtn.disabled = isRunning;
+      startBtn.disabled = isRunning || !faceOn;
       startBtn.textContent = isRunning ? "Scan Running..." : "Scan People";
     }
     if (stopBtn) {
       stopBtn.hidden = !(isRunning && isScan);
       stopBtn.disabled = !isRunning;
     }
-    if (statusEl && job) {
-      if (isScan && isRunning) {
-        statusEl.textContent = (job.status_text || "Scanning...") + " (" + (job.faces || 0) + " faces)";
-      } else if (job.error && isScan) {
-        statusEl.textContent = "Scan error: " + job.error;
-      } else if (isScan && !isRunning && job.last_result) {
-        statusEl.textContent = job.status_text || "Scan completed.";
-      } else if (!isRunning) {
-        statusEl.textContent = job.status_text || "Ready — click Scan People when you want to detect faces.";
+    if (statusEl) {
+      if (!faceOn && !isRunning) {
+        statusEl.textContent = "Scan people disabled: face recognition is off.";
+      } else if (job) {
+        if (isScan && isRunning) {
+          statusEl.textContent = (job.status_text || "Scanning...") + " (" + (job.faces || 0) + " faces)";
+        } else if (job.error && isScan) {
+          statusEl.textContent = "Scan error: " + job.error;
+        } else if (isScan && !isRunning && job.last_result) {
+          statusEl.textContent = job.status_text || "Scan completed.";
+        } else if (!isRunning) {
+          statusEl.textContent = job.status_text || "Ready — click Scan People when you want to detect faces.";
+        }
       }
     }
     if (fillEl && job) {
@@ -652,10 +658,28 @@
           }
           return data;
         }
+        state.faceRecognitionEnabled = data.face_recognition_enabled !== false;
+        if (!state.faceRecognitionEnabled) {
+          if (loadingEl) loadingEl.hidden = true;
+          renderOverview(data);
+          renderReports(data);
+          if (el("garden-suggestions-card")) el("garden-suggestions-card").hidden = true;
+          if (el("garden-people-grid")) el("garden-people-grid").hidden = true;
+          if (el("garden-people-count-note")) el("garden-people-count-note").textContent = "Face recognition is off";
+          var emptyEl = el("garden-people-empty");
+          if (emptyEl) {
+            emptyEl.hidden = false;
+            emptyEl.textContent = data.message || "Face recognition is off. Turn it on in Sort & Move to see and manage people.";
+          }
+          updateScanControlsUI(null);
+          return data;
+        }
+        if (el("garden-suggestions-card")) el("garden-suggestions-card").hidden = false;
         renderOverview(data);
         renderSuggestions(data);
         renderPeopleCards(data);
         renderReports(data);
+        updateScanControlsUI(null);
         return data;
       })
       .catch(function (err) {
