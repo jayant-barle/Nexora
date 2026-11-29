@@ -32,3 +32,12 @@
 | File | Expected folder | Rule |
 | --- | --- | --- |
 | (to be filled in by the owner before the first run) | | |
+
+## Feature: face recognition on/off
+- [ ] Missing or corrupt `settings.json` defaults `face_recognition_enabled` to `true` without raising.
+- [ ] `save_settings()` writes atomically via temp file + `os.replace()` and round-trips cleanly.
+- [ ] With setting off, `build_plan()` equals no-face placement (name/EXIF-date rules still apply).
+- [ ] With setting off, scan entry point and detector/recognizer construction are never called.
+- [ ] Turning setting off never modifies or deletes `faces.json`, crops, or person folders.
+- [ ] Changing setting clears any loaded preview and disables Approve until a new Preview is built.
+- [ ] Both Tkinter (`--classic`) and Web UI (`--web`) share `<runs dir>/settings.json`, disable Scan People with a reason when off, and show the disabled message on the People screen.
