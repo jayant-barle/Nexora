@@ -668,13 +668,25 @@
             <div class="nx-card-header">
               <div>
                 <h2 class="nx-card-title">Activity &amp; History</h2>
-                <div class="nx-muted">Move run logs and face scan history in <span class="nx-mono">runs/</span></div>
+                <div class="nx-muted">Move run logs, Undo/Redo recovery, and face scan history in <span class="nx-mono">runs/</span></div>
               </div>
               <div class="nx-action-inline">
                 <button id="hist-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button id="hist-undo-btn" class="nx-btn nx-btn-primary" type="button" disabled>Undo Latest Run</button>
+                <button id="hist-redo-btn" class="nx-btn" type="button" disabled>Redo Latest Undo</button>
                 <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
               </div>
             </div>
+            <div class="nx-banner-safe" style="margin-bottom: 12px;">
+              <strong id="hist-summary-text">Checking run history...</strong>
+            </div>
+            <div id="hist-progress-wrap" style="margin-bottom: 12px;" hidden>
+              <div id="hist-progress-text" class="nx-muted" style="margin-bottom: 4px;">Working...</div>
+              <div style="height: 8px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden;">
+                <div id="hist-progress-bar" style="height: 100%; width: 0%; background: var(--nx-accent, #7c5cff); transition: width 0.2s ease;"></div>
+              </div>
+            </div>
+            <div id="hist-journal-warnings" class="nx-banner-safe" style="margin-bottom: 12px;" hidden></div>
             <div class="nx-table-wrap">
               <table class="nx-table">
                 <thead>
@@ -694,17 +706,19 @@
             <div class="nx-card-header">
               <div>
                 <h2 class="nx-card-title">Settings &amp; Privacy</h2>
-                <div class="nx-muted">Latest run Undo recovery and corrupt cache backups</div>
+                <div class="nx-muted">Latest run Undo/Redo recovery and corrupt cache backups</div>
               </div>
               <div class="nx-action-inline">
                 <button id="undo-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
                 <button id="undo-execute-btn" class="nx-btn nx-btn-primary" type="button" disabled>Undo Latest Run</button>
+                <button id="redo-execute-btn" class="nx-btn" type="button" disabled>Redo Latest Undo</button>
                 <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
               </div>
             </div>
             <div class="nx-banner-safe" style="margin-bottom: 14px;">
               <strong id="undo-summary-text">Checking undo availability...</strong>
             </div>
+            <div id="undo-progress-text" class="nx-muted" style="margin-bottom: 10px;" hidden></div>
             <div id="undo-journal-warnings" class="nx-banner-safe" style="margin-bottom: 14px;" hidden></div>
             <div>
               <div class="nx-muted" style="font-weight: 600; margin-bottom: 8px;">Corrupt Backup Files</div>

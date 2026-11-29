@@ -35,7 +35,14 @@ from nexora.mover import compute_sha256, create_unique_run_folder, format_size a
 from nexora.names import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extract_name, is_image_or_video
 from nexora.plan import PlannedMove, build_plan
 from nexora.settings import is_face_recognition_enabled, set_face_recognition_enabled
-from nexora.undo import find_latest_active_run_log, inspect_run_journal, undo_run
+from nexora.undo import (
+    find_latest_active_run_log,
+    find_latest_redo_run,
+    get_run_lifecycle_state,
+    inspect_run_journal,
+    redo_run,
+    undo_run,
+)
 
 SAFETY_FOOTER_TEXT = "Files are moved, not copied. Nothing is deleted."
 
@@ -174,6 +181,19 @@ class NexoraBridgeApi:
     def _find_latest_active_run_log(self) -> Path | None:
         """Find newest non-empty run_<ts>/run.log that has not already been undone."""
         return find_latest_active_run_log(self._runs_dir)
+
+    def _find_latest_redo_run(self) -> Path | None:
+        """Find newest run_<ts>/run.log eligible for Redo."""
+        return find_latest_redo_run(self._runs_dir)
+
+    def _update_job_progress(self, done: int, total: int, status_text: str | None = None) -> None:
+        """Thread-safely update job progress counters and percentage."""
+        with self._job_lock:
+            self._job_state["scanned"] = done
+            self._job_state["total"] = total
+            self._job_state["percent"] = int((done / total) * 100) if total > 0 else 0
+            if status_text is not None:
+                self._job_state["status_text"] = status_text
 
     def _invalidate_dir_cache(self) -> None:
         """Clear cached top-level directory listing so the next query rescans disk."""
@@ -341,6 +361,7 @@ class NexoraBridgeApi:
             has_plan = len(self._current_plan) > 0
 
         latest_run = self._find_latest_active_run_log()
+        latest_redo = self._find_latest_redo_run()
         with self._job_lock:
             job_copy = dict(self._job_state)
 
@@ -361,6 +382,8 @@ class NexoraBridgeApi:
             },
             "can_undo": latest_run is not None and not job_copy["running"],
             "active_undo_run": latest_run.parent.name if latest_run else None,
+            "can_redo": latest_redo is not None and not job_copy["running"],
+            "active_redo_run": latest_redo.parent.name if latest_redo else None,
             "face_recognition_enabled": is_face_recognition_enabled(self._runs_dir),
             "unreadable_count": len(self._cluster_manager.unreadable),
             "corrupt_backup": (
@@ -1693,36 +1716,41 @@ class NexoraBridgeApi:
         )
         for rdir in run_dirs:
             log_file = rdir / "run.log"
-            undone_file = rdir / "undone.json"
-            if not log_file.is_file():
+            if not log_file.is_file() and not (rdir / "run.journal.jsonl").is_file():
                 continue
 
             moved_items: list[dict[str, Any]] = []
-            try:
-                for line in log_file.read_text(encoding="utf-8").splitlines():
-                    line = line.strip()
-                    if line:
-                        moved_items.append(json.loads(line))
-            except Exception:
-                pass
-
-            undone_info = None
-            if undone_file.is_file():
+            if log_file.is_file():
                 try:
-                    undone_info = json.loads(undone_file.read_text(encoding="utf-8"))
+                    for line in log_file.read_text(encoding="utf-8").splitlines():
+                        line = line.strip()
+                        if line:
+                            moved_items.append(json.loads(line))
                 except Exception:
-                    undone_info = {"restored": 0}
+                    pass
 
-            j_info = inspect_run_journal(rdir)
+            lifecycle = get_run_lifecycle_state(rdir)
+            if not moved_items and lifecycle.get("journal_incomplete_count", 0) == 0:
+                j_info_check = inspect_run_journal(rdir)
+                txs = j_info_check.get("transactions", [])
+                if not any(t.get("state") in ("moved", "verified") for t in txs):
+                    continue
+                moved_items = [t for t in txs if t.get("state") in ("moved", "verified")]
+
             entries.append({
                 "kind": "move_run",
                 "id": rdir.name,
                 "timestamp": moved_items[0].get("timestamp", rdir.name) if moved_items else rdir.name,
                 "moved_count": len(moved_items),
-                "undone": undone_info is not None,
-                "restored_count": undone_info.get("restored", 0) if undone_info else 0,
-                "journal_incomplete_count": j_info.get("incomplete_count", 0),
-                "journal_corrupt_lines": j_info.get("corrupt_lines", 0),
+                "state": lifecycle["state"],
+                "can_undo": lifecycle["can_undo"],
+                "can_redo": lifecycle["can_redo"],
+                "undone": lifecycle["undone"],
+                "redone": lifecycle["redone"],
+                "restored_count": lifecycle["restored_count"],
+                "redone_count": lifecycle["redone_count"],
+                "journal_incomplete_count": lifecycle["journal_incomplete_count"],
+                "journal_corrupt_lines": lifecycle["journal_corrupt_lines"],
                 "samples": [
                     {
                         "original": Path(it.get("original", "")).name,
@@ -1756,17 +1784,26 @@ class NexoraBridgeApi:
         entries.sort(key=lambda e: str(e.get("timestamp", "")), reverse=True)
         return {"ok": True, "entries": entries}
 
-    def get_undo_status(self) -> dict[str, Any]:
-        """Return latest active run log status and corrupt-file backup records."""
-        latest_log = self._find_latest_active_run_log()
-        move_count = 0
-        if latest_log is not None:
+    def _count_run_entries(self, log_path: Path | None) -> int:
+        if log_path is None:
+            return 0
+        count = 0
+        if log_path.is_file():
             try:
-                move_count = sum(
-                    1 for ln in latest_log.read_text(encoding="utf-8").splitlines() if ln.strip()
-                )
+                count = sum(1 for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip())
             except Exception:
-                move_count = 0
+                count = 0
+        if count == 0:
+            j_info = inspect_run_journal(log_path.parent)
+            count = sum(1 for t in j_info.get("transactions", []) if t.get("state") in ("moved", "verified"))
+        return count
+
+    def get_undo_status(self) -> dict[str, Any]:
+        """Return latest active Undo/Redo run status and corrupt-file backup records."""
+        latest_log = self._find_latest_active_run_log()
+        latest_redo = self._find_latest_redo_run()
+        move_count = self._count_run_entries(latest_log)
+        redo_count = self._count_run_entries(latest_redo)
 
         backups = sorted(
             [
@@ -1777,7 +1814,10 @@ class NexoraBridgeApi:
             reverse=True,
         )
 
-        journal_info = inspect_run_journal(latest_log.parent) if latest_log else None
+        target_dir = latest_log.parent if latest_log else (latest_redo.parent if latest_redo else None)
+        journal_info = inspect_run_journal(target_dir) if target_dir else None
+        lifecycle = get_run_lifecycle_state(target_dir) if target_dir else None
+
         if journal_info is None and self._runs_dir.is_dir():
             for rdir in sorted(
                 (d for d in self._runs_dir.iterdir() if d.is_dir() and d.name.startswith("run_")),
@@ -1788,12 +1828,22 @@ class NexoraBridgeApi:
                     cand = inspect_run_journal(rdir)
                     if cand.get("incomplete_count", 0) > 0:
                         journal_info = cand
+                        lifecycle = get_run_lifecycle_state(rdir)
                         break
+
         return {
             "ok": True,
             "has_active_run": latest_log is not None,
+            "can_undo": latest_log is not None,
             "run_id": latest_log.parent.name if latest_log else None,
             "movable_count": move_count,
+            "move_count": move_count,
+            "has_redo_run": latest_redo is not None,
+            "can_redo": latest_redo is not None,
+            "redo_run_id": latest_redo.parent.name if latest_redo else None,
+            "redo_movable_count": redo_count,
+            "state": lifecycle["state"] if lifecycle else None,
+            "last_summary": lifecycle.get("last_summary") if lifecycle else None,
             "corrupt_backups": backups,
             "journal_status": journal_info,
         }
@@ -1810,9 +1860,12 @@ class NexoraBridgeApi:
         if not self._begin_job("undo", "Reversing previous run..."):
             return {"ok": False, "error": "Another task is currently running."}
 
+        def _on_progress(done: int, total: int) -> None:
+            self._update_job_progress(done, total, f"Restoring files ({done}/{total})...")
+
         def worker() -> None:
             try:
-                summary = undo_run(latest_log)
+                summary = undo_run(latest_log, progress_cb=_on_progress)
                 self._invalidate_dir_cache()
                 if summary.get("stopped"):
                     self._finish_job(
@@ -1820,10 +1873,10 @@ class NexoraBridgeApi:
                         result=summary,
                         error=summary.get("reason"),
                     )
-                elif summary.get("status") == "partial":
+                elif summary.get("status") in ("partial", "interrupted", "failed"):
                     self._finish_job(
                         (
-                            f"Undo partial: {summary.get('restored')} restored, "
+                            f"Undo {summary.get('status')}: {summary.get('restored')} restored, "
                             f"{summary.get('unresolved')} unresolved."
                         ),
                         result=summary,
@@ -1838,3 +1891,47 @@ class NexoraBridgeApi:
 
         threading.Thread(target=worker, daemon=True).start()
         return {"ok": True, "started": True, "run_id": latest_log.parent.name}
+
+    def execute_redo(self, confirmed: bool = False) -> dict[str, Any]:
+        """Re-apply the latest undone run using redo_run() after confirmation."""
+        if confirmed is not True:
+            return {"ok": False, "error": "Explicit user confirmation is required before redo."}
+
+        latest_redo = self._find_latest_redo_run()
+        if latest_redo is None:
+            return {"ok": False, "error": "No undone run available to redo."}
+
+        if not self._begin_job("redo", "Re-applying undone run..."):
+            return {"ok": False, "error": "Another task is currently running."}
+
+        def _on_progress(done: int, total: int) -> None:
+            self._update_job_progress(done, total, f"Re-applying moves ({done}/{total})...")
+
+        def worker() -> None:
+            try:
+                summary = redo_run(latest_redo, progress_cb=_on_progress)
+                self._invalidate_dir_cache()
+                if summary.get("stopped"):
+                    self._finish_job(
+                        f"Redo stopped: {summary.get('reason')}",
+                        result=summary,
+                        error=summary.get("reason"),
+                    )
+                elif summary.get("status") in ("partial", "interrupted", "failed"):
+                    self._finish_job(
+                        (
+                            f"Redo {summary.get('status')}: {summary.get('redone')} redone, "
+                            f"{summary.get('unresolved')} unresolved."
+                        ),
+                        result=summary,
+                    )
+                else:
+                    self._finish_job(
+                        f"Redo completed: {summary.get('redone')} files moved.",
+                        result=summary,
+                    )
+            except Exception as err:
+                self._finish_job("Redo failed", error=str(err))
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True, "started": True, "run_id": latest_redo.parent.name}
