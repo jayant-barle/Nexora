@@ -1128,38 +1128,12 @@ body {
 }
 
 /* Recoverable Existing Screens Styles */
-.nx-hall-grid,
 .nx-library-desk {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-top: 16px;
   align-items: start;
-}
-
-.nx-stat-rows {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.nx-stat-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 11px;
-  background: var(--nx-bg);
-  border: 1px solid var(--nx-border);
-  border-radius: var(--nx-radius-sm);
-  font-size: 13px;
-}
-
-.nx-stat-val {
-  font-weight: 600;
-  color: var(--nx-accent);
-  white-space: nowrap;
 }
 
 .nx-quick-actions {
@@ -1169,7 +1143,6 @@ body {
   margin-top: 12px;
 }
 
-.nx-activity-list,
 .nx-lib-file-list,
 .nx-meta-ledger,
 .nx-suggest-list {
@@ -1178,7 +1151,6 @@ body {
   gap: 8px;
 }
 
-.nx-activity-row,
 .nx-lib-row,
 .nx-meta-row,
 .nx-suggest-card,
@@ -1192,14 +1164,6 @@ body {
   border: 1px solid var(--nx-border);
   color: var(--nx-text);
   border-radius: var(--nx-radius-md);
-}
-
-.nx-activity-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
 }
 
 .nx-input,
@@ -1666,7 +1630,6 @@ body {
   }
   .nx-dash-grid,
   .nx-dash-folder-bar,
-  .nx-hall-grid,
   .nx-library-desk,
   .nx-reports-grid {
     grid-template-columns: minmax(0, 1fr);
