@@ -157,7 +157,7 @@ def test_undo_stops_on_oserror_without_writing_undone_json(
     def broken_replace(_src: str, _dst: str) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr("nexora.undo.os.replace", broken_replace)
+    monkeypatch.setattr("nexora.undo.atomic_move_no_replace", broken_replace)
     summary = undo_run(log_path)
 
     assert summary["stopped"] is True
