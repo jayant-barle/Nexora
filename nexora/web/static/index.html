@@ -637,6 +637,13 @@
                 <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
               </div>
             </div>
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600;">
+                <input id="org-face-toggle" type="checkbox" checked />
+                <span>Use face recognition</span>
+              </label>
+              <span id="org-face-reason" class="nx-muted"></span>
+            </div>
             <div class="nx-kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 14px;">
               <div class="nx-kpi"><div class="nx-kpi-label">Ready to Move</div><div class="nx-kpi-value" id="org-kpi-ready">0</div></div>
               <div class="nx-kpi"><div class="nx-kpi-label">Skipped</div><div class="nx-kpi-value" id="org-kpi-skipped">0</div></div>

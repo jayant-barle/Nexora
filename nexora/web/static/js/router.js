@@ -4,6 +4,9 @@
 
   var RING_CIRCUMFERENCE = 87.96;
   var ARC_CIRCUMFERENCE = 270.18;
+  var jobBusy = false;
+  var actionInFlight = false;
+  var activePollTimer = null;
 
   var ROOM_TITLES = {
     "dashboard": "Dashboard",
@@ -90,7 +93,17 @@
 
       var topBadge = el("topbar-status-badge");
       if (topBadge && state.job) {
-        topBadge.textContent = state.job.running ? "Running" : (state.has_active_plan ? "Plan Ready" : "Ready");
+        jobBusy = Boolean(state.job.running);
+        topBadge.textContent = jobBusy ? "Running" : (state.has_active_plan ? "Plan Ready" : "Ready");
+        syncJobControls(jobBusy);
+      }
+
+      var faceEnabled = state.face_recognition_enabled !== false;
+      var orgChk = el("org-face-toggle");
+      if (orgChk) orgChk.checked = faceEnabled;
+      var orgReason = el("org-face-reason");
+      if (orgReason) {
+        orgReason.textContent = faceEnabled ? "" : "Scan people disabled: face recognition is off.";
       }
 
       return state;
@@ -412,8 +425,10 @@
     if (el("org-kpi-ready")) el("org-kpi-ready").textContent = String(ready);
     if (el("org-kpi-skipped")) el("org-kpi-skipped").textContent = String(skipped);
     if (el("org-kpi-refused")) el("org-kpi-refused").textContent = String(refused);
-    if (el("org-approve-btn")) el("org-approve-btn").disabled = ready <= 0;
-    if (el("org-reject-btn")) el("org-reject-btn").disabled = total <= 0;
+    if (el("org-approve-btn")) el("org-approve-btn").disabled = jobBusy || ready <= 0;
+    if (el("org-reject-btn")) el("org-reject-btn").disabled = jobBusy || total <= 0;
+    if (el("org-preview-btn")) el("org-preview-btn").disabled = jobBusy;
+    if (el("org-face-toggle")) el("org-face-toggle").disabled = jobBusy;
     if (el("org-status-text")) {
       el("org-status-text").textContent = total > 0
         ? ready + " ready, " + skipped + " skipped, " + refused + " refused."
@@ -459,7 +474,7 @@
 
   function renderUndoStatus(data) {
     if (!data || !data.ok) return;
-    if (el("undo-execute-btn")) el("undo-execute-btn").disabled = !data.has_active_run;
+    if (el("undo-execute-btn")) el("undo-execute-btn").disabled = jobBusy || !data.has_active_run;
     if (el("undo-summary-text")) {
       el("undo-summary-text").textContent = data.has_active_run
         ? "Latest active run: " + data.run_id + " (" + (data.move_count || 0) + " moved file(s) ready to restore)"
@@ -502,19 +517,47 @@
     });
   }
 
+  function syncJobControls(running) {
+    if (running) {
+      if (el("org-preview-btn")) el("org-preview-btn").disabled = true;
+      if (el("org-approve-btn")) el("org-approve-btn").disabled = true;
+      if (el("org-reject-btn")) el("org-reject-btn").disabled = true;
+      if (el("org-face-toggle")) el("org-face-toggle").disabled = true;
+      if (el("undo-execute-btn")) el("undo-execute-btn").disabled = true;
+    } else {
+      if (el("org-preview-btn")) el("org-preview-btn").disabled = false;
+      if (el("org-face-toggle")) el("org-face-toggle").disabled = false;
+    }
+  }
+
   function pollJobUntilDone(expectedKind, onDone) {
-    var timer = setInterval(function () {
+    if (activePollTimer) {
+      clearInterval(activePollTimer);
+      activePollTimer = null;
+    }
+    activePollTimer = setInterval(function () {
       global.NexoraApi.call("get_job_status").then(function (job) {
-        if (!job.running) {
-          clearInterval(timer);
+        if (!job || !job.running) {
+          clearInterval(activePollTimer);
+          activePollTimer = null;
+          jobBusy = false;
+          actionInFlight = false;
+          syncJobControls(false);
           refreshAppState();
           refreshRoomData("dashboard");
-          if (job.error) notify(job.error, "error");
-          else if (job.status_text) notify(job.status_text, "good");
+          if (job && job.error) notify(job.error, "error");
+          else if (job && job.status_text) notify(job.status_text, "good");
           if (onDone) onDone(job);
         }
-      }).catch(function () {
-        clearInterval(timer);
+      }).catch(function (err) {
+        clearInterval(activePollTimer);
+        activePollTimer = null;
+        jobBusy = false;
+        actionInFlight = false;
+        syncJobControls(false);
+        refreshAppState();
+        notify((err && err.message) || "Lost connection while checking job status.", "error");
+        if (onDone) onDone(null);
       });
     }, 450);
   }
@@ -602,23 +645,51 @@
       });
     }
 
+    if (el("org-face-toggle")) {
+      el("org-face-toggle").addEventListener("change", function () {
+        var enabled = Boolean(el("org-face-toggle").checked);
+        global.NexoraApi.call("set_face_recognition", enabled).then(function (res) {
+          if (!res || !res.ok) {
+            el("org-face-toggle").checked = !enabled;
+            notify((res && res.error) || "Could not update face recognition setting.", "error");
+            return;
+          }
+          if (res.preview_cleared) {
+            renderPreviewPlan({ counts: { ready: 0, skipped: 0, refused: 0, total: 0 }, rows: [] });
+            if (el("org-status-text")) {
+              el("org-status-text").textContent = "Preview is out of date. Preview again before approving.";
+            }
+            notify("Preview is out of date. Preview again before approving.", "good");
+          }
+          refreshAppState();
+          if (global.NexoraGarden && global.NexoraGarden.refresh) {
+            global.NexoraGarden.refresh(true);
+          }
+        });
+      });
+    }
+
     if (el("org-preview-btn")) {
       el("org-preview-btn").addEventListener("click", function () {
-        el("org-preview-btn").disabled = true;
+        if (actionInFlight || jobBusy) return;
+        actionInFlight = true;
         if (el("org-status-text")) el("org-status-text").textContent = "Building move preview plan...";
         global.NexoraApi.call("start_preview").then(function (res) {
+          actionInFlight = false;
           if (!res || !res.ok) {
-            el("org-preview-btn").disabled = false;
+            syncJobControls(jobBusy);
             notify((res && res.error) || "Unable to start preview.", "error");
             return;
           }
+          jobBusy = true;
+          syncJobControls(true);
           pollJobUntilDone("preview", function (job) {
-            el("org-preview-btn").disabled = false;
             if (job && job.last_result) renderPreviewPlan(job.last_result);
             else refreshRoomData("potion-workshop");
           });
         }).catch(function (err) {
-          el("org-preview-btn").disabled = false;
+          actionInFlight = false;
+          syncJobControls(jobBusy);
           notify(err && err.message ? err.message : "Preview error.", "error");
         });
       });
@@ -626,27 +697,50 @@
 
     if (el("org-reject-btn")) {
       el("org-reject-btn").addEventListener("click", function () {
-        global.NexoraApi.call("reject_preview").then(function () {
+        if (actionInFlight || jobBusy) return;
+        actionInFlight = true;
+        global.NexoraApi.call("reject_preview").then(function (res) {
+          actionInFlight = false;
+          if (res && !res.ok) {
+            notify(res.error || "Could not clear preview.", "error");
+            return;
+          }
           refreshRoomData("potion-workshop");
           refreshAppState();
           notify("Preview plan cleared.", "good");
+        }).catch(function (err) {
+          actionInFlight = false;
+          notify(err && err.message ? err.message : "Could not clear preview.", "error");
         });
       });
     }
 
     if (el("org-approve-btn")) {
       el("org-approve-btn").addEventListener("click", function () {
+        if (actionInFlight || jobBusy) return;
         var readyCount = (el("org-kpi-ready") && el("org-kpi-ready").textContent) || "0";
         var doMove = function () {
+          if (actionInFlight || jobBusy) return;
+          actionInFlight = true;
           global.NexoraApi.call("approve_move", true).then(function (res) {
+            actionInFlight = false;
             if (global.NexoraGarden) global.NexoraGarden.closeModal();
             if (!res || !res.ok) {
+              syncJobControls(jobBusy);
               notify((res && res.error) || "Could not start move.", "error");
               return;
             }
+            jobBusy = true;
+            syncJobControls(true);
+            if (el("org-status-text")) el("org-status-text").textContent = "Moving files with SHA-256 verification...";
             pollJobUntilDone("move", function () {
               refreshRoomData("potion-workshop");
             });
+          }).catch(function (err) {
+            actionInFlight = false;
+            if (global.NexoraGarden) global.NexoraGarden.closeModal();
+            syncJobControls(jobBusy);
+            notify(err && err.message ? err.message : "Could not start move.", "error");
           });
         };
         if (global.NexoraGarden && global.NexoraGarden.confirm) {
@@ -674,16 +768,29 @@
 
     if (el("undo-execute-btn")) {
       el("undo-execute-btn").addEventListener("click", function () {
+        if (actionInFlight || jobBusy) return;
         var doUndo = function () {
+          if (actionInFlight || jobBusy) return;
+          actionInFlight = true;
           global.NexoraApi.call("execute_undo", true).then(function (res) {
+            actionInFlight = false;
             if (global.NexoraGarden) global.NexoraGarden.closeModal();
             if (!res || !res.ok) {
+              syncJobControls(jobBusy);
               notify((res && res.error) || "Could not start undo.", "error");
               return;
             }
+            jobBusy = true;
+            syncJobControls(true);
+            if (el("undo-summary-text")) el("undo-summary-text").textContent = "Reversing previous run...";
             pollJobUntilDone("undo", function () {
               refreshRoomData("secret-vault");
             });
+          }).catch(function (err) {
+            actionInFlight = false;
+            if (global.NexoraGarden) global.NexoraGarden.closeModal();
+            syncJobControls(jobBusy);
+            notify(err && err.message ? err.message : "Could not start undo.", "error");
           });
         };
         if (global.NexoraGarden && global.NexoraGarden.confirm) {

@@ -38,7 +38,9 @@ from nexora.faces.people import (
     to_folder_name,
 )
 
-# Named constants for drift mitigation and giant cluster safeguard
+# Named constants for drift mitigation, giant cluster safeguard, and scan checkpoints
+CHECKPOINT_INTERVAL_IMAGES = 200
+CHECKPOINT_INTERVAL_SECONDS = 10.0
 MAX_REPRESENTATIVE_MEMBERS = 5  # M: freeze comparison representative after first M members to stop centroid drift
 REPRESENTATIVE_M = MAX_REPRESENTATIVE_MEMBERS
 MIN_MEMBER_MATCHES = 2          # Require a face to match at least 2 members of an established cluster (unmeasured default, owner review pending)
@@ -675,10 +677,14 @@ class FaceClusterManager:
         stop_event: threading.Event | None = None,
         max_workers: int | None = None,
         pass2_enabled: bool | None = None,
+        checkpoint_images: int = CHECKPOINT_INTERVAL_IMAGES,
+        checkpoint_seconds: float = CHECKPOINT_INTERVAL_SECONDS,
     ) -> dict[str, Any]:
         """Scan source folder for all images and videos and cluster faces.
-        
-        Saves runs/faces.json atomically after every 50 images and upon stop/error/finish.
+
+        Saves runs/faces.json atomically at configurable checkpoints (whichever
+        comes first: ``checkpoint_images`` processed files or ``checkpoint_seconds``
+        elapsed) and always saves upon stop, error, or normal completion.
         Writes runs/scan-<YYYYMMDD-HHMMSS>.log with per-file status and summary line.
         """
         self.crops_dir.mkdir(parents=True, exist_ok=True)
@@ -712,6 +718,21 @@ class FaceClusterManager:
         count_could_not_read = 0
         count_no_faces = 0
         count_errors = 0
+
+        img_threshold = max(1, int(checkpoint_images))
+        sec_threshold = max(0.0, float(checkpoint_seconds))
+        last_save_count = 0
+        last_save_time = time.monotonic()
+
+        def maybe_checkpoint() -> None:
+            nonlocal last_save_count, last_save_time
+            now = time.monotonic()
+            if (scanned_count - last_save_count) >= img_threshold or (now - last_save_time) >= sec_threshold:
+                self.save()
+                last_save_count = scanned_count
+                last_save_time = now
+            if progress_callback and scanned_count % 50 == 0:
+                progress_callback(scanned_count, total_items, total_faces_found)
 
         log_f = open(log_path, "w", encoding="utf-8")
 
@@ -786,10 +807,7 @@ class FaceClusterManager:
                 log_f.flush()
 
                 scanned_count += 1
-                if scanned_count % 50 == 0:
-                    self.save()
-                    if progress_callback:
-                        progress_callback(scanned_count, total_items, total_faces_found)
+                maybe_checkpoint()
 
             # Second, process uncached items
             is_mocked = hasattr(self._process_image, "mock_calls")
@@ -856,10 +874,7 @@ class FaceClusterManager:
                     log_f.flush()
 
                     scanned_count += 1
-                    if scanned_count % 50 == 0:
-                        self.save()
-                        if progress_callback:
-                            progress_callback(scanned_count, total_items, total_faces_found)
+                    maybe_checkpoint()
             else:
                 # Parallel execution with ProcessPoolExecutor in chunks of 50
                 batch_size = 50
@@ -976,10 +991,7 @@ class FaceClusterManager:
                             log_f.flush()
 
                             scanned_count += 1
-                            if scanned_count % 50 == 0:
-                                self.save()
-                                if progress_callback:
-                                    progress_callback(scanned_count, total_items, total_faces_found)
+                            maybe_checkpoint()
 
             if not (stop_event and stop_event.is_set()):
                 self.cluster_all_faces(threshold=threshold, pass2_enabled=pass2_enabled)

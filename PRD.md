@@ -145,3 +145,14 @@ A stage is accepted when:
 - **Folder name case:** lowercase is the default.
 - **Date folder format:** `<YYYY>/<YYYY-MM>/` is the default.
 - **Subfolders:** top-level only is the default.
+
+## 12. Feature: face recognition on/off
+
+- **Setting:** "Use face recognition" (`face_recognition_enabled`, boolean, default `true`), stored atomically in `<runs dir>/settings.json`.
+- **When on:** unchanged from Stages 3–4 (scanning, People management, and face-based placement all active).
+- **When off:**
+  - "Scan people" is disabled with a visible reason; detector and recognizer are never constructed or run.
+  - Preview and Approve build the plan with `face_map=None` and `face_data=None`; name and EXIF-date rules still apply.
+  - People screen shows `"Face recognition is off. Turn it on in Sort & Move to see and manage people."`.
+  - `faces.json`, face crops, and person folders are never deleted or modified.
+- **When changed:** Any loaded preview is cleared with `"Preview is out of date. Preview again before approving."` and Approve stays disabled until a new Preview is built. Undo is unaffected.
