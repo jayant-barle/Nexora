@@ -7,6 +7,7 @@
   var jobBusy = false;
   var actionInFlight = false;
   var activePollTimer = null;
+  var activePreviewId = null;
 
   var ROOM_TITLES = {
     "dashboard": "Dashboard",
@@ -416,6 +417,7 @@
   }
 
   function renderPreviewPlan(data) {
+    activePreviewId = (data && data.preview_id) || null;
     var counts = (data && data.counts) || {};
     var ready = Number(counts.ready || 0);
     var skipped = Number(counts.skipped || 0);
@@ -722,7 +724,7 @@
         var doMove = function () {
           if (actionInFlight || jobBusy) return;
           actionInFlight = true;
-          global.NexoraApi.call("approve_move", true).then(function (res) {
+          global.NexoraApi.call("approve_move", true, activePreviewId).then(function (res) {
             actionInFlight = false;
             if (global.NexoraGarden) global.NexoraGarden.closeModal();
             if (!res || !res.ok) {

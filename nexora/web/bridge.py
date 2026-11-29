@@ -12,9 +12,10 @@ import json
 import os
 import secrets
 import sys
+import tempfile
 import threading
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -30,7 +31,7 @@ except Exception:
 from nexora.faces.groups import FaceClusterManager, get_runs_dir
 from nexora.faces.people import PeopleManager
 from nexora.metadata import capture_date
-from nexora.mover import create_unique_run_folder, format_size as _format_size, run_plan
+from nexora.mover import compute_sha256, create_unique_run_folder, format_size as _format_size, run_plan
 from nexora.names import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extract_name, is_image_or_video
 from nexora.plan import PlannedMove, build_plan
 from nexora.settings import is_face_recognition_enabled, set_face_recognition_enabled
@@ -86,6 +87,9 @@ class NexoraBridgeApi:
         self._source_dir: Path | None = None
         self._dest_dir: Path | None = None
         self._current_plan: list[PlannedMove] = []
+        self._preview_id: str | None = None
+        self._preview_created_at: str | None = None
+        self._manifest_path = self._runs_dir / "preview_manifest.json"
         self._dir_cache_src: Path | None = None
         self._dir_cache_entries: list[Path] = []
 
@@ -176,6 +180,81 @@ class NexoraBridgeApi:
         with self._state_lock:
             self._dir_cache_src = None
             self._dir_cache_entries = []
+
+    def _clear_preview(self) -> None:
+        """Clear active in-memory preview and remove persisted preview_manifest.json."""
+        with self._state_lock:
+            self._current_plan = []
+            self._preview_id = None
+            self._preview_created_at = None
+        try:
+            if self._manifest_path.is_file():
+                self._manifest_path.unlink()
+        except OSError:
+            pass
+
+    def _store_preview(
+        self,
+        plan: list[PlannedMove],
+        src: Path,
+        dst: Path,
+        face_enabled: bool,
+        faces_stat: tuple[int, int] | None,
+    ) -> None:
+        """Attach expected source SHA-256s and atomically persist preview_manifest.json."""
+        manifest_entries: list[dict[str, Any]] = []
+        for m in plan:
+            if m.status == "ready" and not m.expected_sha256:
+                try:
+                    m.expected_sha256 = compute_sha256(m.source)
+                except OSError:
+                    m.expected_sha256 = ""
+            manifest_entries.append({
+                "source": str(m.source.resolve()),
+                "target": str(m.target.resolve()),
+                "expected_sha256": m.expected_sha256,
+                "status": m.status,
+                "matched_by": m.matched_by,
+            })
+
+        preview_id = secrets.token_hex(8)
+        created_at = datetime.now(timezone.utc).isoformat()
+        payload = {
+            "preview_id": preview_id,
+            "created_at": created_at,
+            "source_dir": str(src.resolve()),
+            "dest_dir": str(dst.resolve()),
+            "face_recognition_enabled": bool(face_enabled),
+            "faces_stat": list(faces_stat) if faces_stat is not None else None,
+            "entries": manifest_entries,
+        }
+        tmp_path: Path | None = None
+        try:
+            self._runs_dir.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=str(self._runs_dir),
+                prefix="preview_manifest.",
+                suffix=".tmp",
+                delete=False,
+            ) as tf:
+                tmp_path = Path(tf.name)
+                tf.write(json.dumps(payload, indent=2) + "\n")
+                tf.flush()
+                os.fsync(tf.fileno())
+            os.replace(tmp_path, self._manifest_path)
+        finally:
+            if tmp_path is not None and tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+
+        with self._state_lock:
+            self._current_plan = plan
+            self._preview_id = preview_id
+            self._preview_created_at = created_at
 
     def _get_top_level_entries(self, src: Path) -> list[Path]:
         """Return sorted top-level entries for `src`, caching across keystrokes/pages."""
@@ -272,6 +351,8 @@ class NexoraBridgeApi:
             "source_dir": src_str,
             "dest_dir": dst_str,
             "has_active_plan": has_plan,
+            "preview_id": self._preview_id,
+            "preview_created_at": self._preview_created_at,
             "plan_counts": {
                 "ready": plan_ready,
                 "skipped": plan_skipped,
@@ -310,7 +391,7 @@ class NexoraBridgeApi:
                     new_dst = candidate_dst
 
                 if new_src != self._source_dir or new_dst != self._dest_dir:
-                    self._current_plan = []
+                    self._clear_preview()
                 if new_src != self._source_dir:
                     self._dir_cache_src = None
                     self._dir_cache_entries = []
@@ -336,7 +417,7 @@ class NexoraBridgeApi:
         saved = set_face_recognition_enabled(enabled, runs_dir=self._runs_dir)
         with self._state_lock:
             had_plan = len(self._current_plan) > 0
-            self._current_plan = []
+        self._clear_preview()
         return {
             "ok": True,
             "face_recognition_enabled": saved,
@@ -1186,6 +1267,7 @@ class NexoraBridgeApi:
             with self._faces_lock:
                 saved = self._people_manager.name_group(group_id, name)
                 self._last_faces_stat = self._read_faces_stat()
+            self._clear_preview()
             return {"ok": True, "saved_name": saved}
         except ValueError as err:
             return {"ok": False, "error": str(err)}
@@ -1200,6 +1282,7 @@ class NexoraBridgeApi:
             with self._faces_lock:
                 orig_id, new_id = self._people_manager.split_group(group_id)
                 self._last_faces_stat = self._read_faces_stat()
+            self._clear_preview()
             return {"ok": True, "original_id": orig_id, "new_id": new_id}
         except ValueError as err:
             return {"ok": False, "error": str(err)}
@@ -1265,6 +1348,7 @@ class NexoraBridgeApi:
                 target_group_id, source_group_id, is_automatic=False
             )
             self._last_faces_stat = self._read_faces_stat()
+            self._clear_preview()
             return {"ok": bool(merged_ok), "target_group_id": target_group_id}
 
     def dismiss_suggested_merge(self, group_id_a: str, group_id_b: str) -> dict[str, Any]:
@@ -1373,6 +1457,7 @@ class NexoraBridgeApi:
                 with self._faces_lock:
                     self._last_faces_stat = self._read_faces_stat()
                 self._fresh_scan_in_session = True
+                self._clear_preview()
                 msg = (
                     f"People scan complete: {summary['images_scanned']} files scanned, "
                     f"{summary['faces_found']} faces across {summary['groups_count']} groups."
@@ -1405,15 +1490,17 @@ class NexoraBridgeApi:
 
         def worker() -> None:
             try:
-                if is_face_recognition_enabled(self._runs_dir):
+                face_enabled = is_face_recognition_enabled(self._runs_dir)
+                faces_stat: tuple[int, int] | None = None
+                if face_enabled:
                     with self._faces_lock:
                         self._reload_faces_if_idle()
+                        faces_stat = self._read_faces_stat()
                         face_data = self._people_manager.get_face_data_for_plan()
                     plan = build_plan(src, dst, face_data=face_data)
                 else:
                     plan = build_plan(src, dst, face_map=None, face_data=None)
-                with self._state_lock:
-                    self._current_plan = plan
+                self._store_preview(plan, src, dst, face_enabled, faces_stat)
                 state = self.get_preview_state()
                 counts = state.get("counts") or {}
                 self._finish_job(
@@ -1421,8 +1508,7 @@ class NexoraBridgeApi:
                     result=state,
                 )
             except Exception as err:
-                with self._state_lock:
-                    self._current_plan = []
+                self._clear_preview()
                 self._finish_job("Preview error", error=str(err))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -1439,19 +1525,20 @@ class NexoraBridgeApi:
             return {"ok": False, "error": "Please select both source and destination folders."}
 
         try:
-            if is_face_recognition_enabled(self._runs_dir):
+            face_enabled = is_face_recognition_enabled(self._runs_dir)
+            faces_stat: tuple[int, int] | None = None
+            if face_enabled:
                 with self._faces_lock:
                     self._reload_faces_if_idle()
+                    faces_stat = self._read_faces_stat()
                     face_data = self._people_manager.get_face_data_for_plan()
                 plan = build_plan(src, dst, face_data=face_data)
             else:
                 plan = build_plan(src, dst, face_map=None, face_data=None)
-            with self._state_lock:
-                self._current_plan = plan
+            self._store_preview(plan, src, dst, face_enabled, faces_stat)
             return self.get_preview_state()
         except Exception as err:
-            with self._state_lock:
-                self._current_plan = []
+            self._clear_preview()
             return {"ok": False, "error": str(err)}
 
     def get_preview_state(self) -> dict[str, Any]:
@@ -1485,6 +1572,8 @@ class NexoraBridgeApi:
 
         return {
             "ok": True,
+            "preview_id": self._preview_id,
+            "preview_created_at": self._preview_created_at,
             "counts": {
                 "ready": ready_count,
                 "skipped": skipped_count,
@@ -1498,11 +1587,10 @@ class NexoraBridgeApi:
         """Clear the active preview plan without touching any files."""
         if self._is_job_running():
             return {"ok": False, "error": "Another task is currently running."}
-        with self._state_lock:
-            self._current_plan = []
+        self._clear_preview()
         return {"ok": True, "cleared": True}
 
-    def approve_move(self, confirmed: bool = False) -> dict[str, Any]:
+    def approve_move(self, confirmed: bool = False, preview_id: str | None = None) -> dict[str, Any]:
         """Execute SHA-256 verified moves for active preview after explicit user confirmation."""
         if confirmed is not True:
             return {
@@ -1512,10 +1600,51 @@ class NexoraBridgeApi:
 
         with self._state_lock:
             plan = list(self._current_plan)
+            active_id = self._preview_id
+            src = self._source_dir
+            dst = self._dest_dir
 
         ready_moves = [m for m in plan if m.status == "ready"]
         if not ready_moves:
             return {"ok": False, "error": "There are no files ready to move. Run Preview first."}
+
+        # Validate preview freshness and exact manifest entries before starting move
+        stale_err = {"ok": False, "error": "Preview is out of date. Please run Preview again."}
+        if preview_id is not None and preview_id != active_id:
+            return stale_err
+        if not self._manifest_path.is_file():
+            self._clear_preview()
+            return stale_err
+        try:
+            manifest = json.loads(self._manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            self._clear_preview()
+            return stale_err
+
+        face_enabled = is_face_recognition_enabled(self._runs_dir)
+        curr_faces_stat = list(self._read_faces_stat()) if (face_enabled and self._read_faces_stat()) else None
+        if (
+            manifest.get("preview_id") != active_id
+            or manifest.get("source_dir") != (str(src.resolve()) if src else "")
+            or manifest.get("dest_dir") != (str(dst.resolve()) if dst else "")
+            or manifest.get("face_recognition_enabled") != face_enabled
+            or (face_enabled and manifest.get("faces_stat") != curr_faces_stat)
+        ):
+            self._clear_preview()
+            return stale_err
+
+        manifest_ready = [
+            (e.get("source"), e.get("target"), e.get("expected_sha256", ""))
+            for e in manifest.get("entries", [])
+            if e.get("status") == "ready"
+        ]
+        plan_ready = [
+            (str(m.source.resolve()), str(m.target.resolve()), m.expected_sha256)
+            for m in ready_moves
+        ]
+        if manifest_ready != plan_ready:
+            self._clear_preview()
+            return stale_err
 
         if not self._begin_job("move", "Moving files with SHA-256 verification..."):
             return {"ok": False, "error": "Another task is currently running."}
@@ -1527,8 +1656,7 @@ class NexoraBridgeApi:
             try:
                 summary = run_plan(plan, log_path)
                 self._invalidate_dir_cache()
-                with self._state_lock:
-                    self._current_plan = []
+                self._clear_preview()
                 if summary.get("stopped"):
                     self._finish_job(
                         f"Stopped: {summary.get('reason')}",
@@ -1541,8 +1669,7 @@ class NexoraBridgeApi:
                         result=summary,
                     )
             except Exception as err:
-                with self._state_lock:
-                    self._current_plan = []
+                self._clear_preview()
                 self._finish_job("Move failed", error=str(err))
 
         threading.Thread(target=worker, daemon=True).start()

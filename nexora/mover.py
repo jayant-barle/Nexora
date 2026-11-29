@@ -120,7 +120,9 @@ def run_plan(plan: list[PlannedMove], log_path: Path | str) -> dict[str, Any]:
 
             tx_id = uuid.uuid4().hex[:12]
             try:
-                # a. Revalidate source & destination immediately before computing hash/moving
+                # a. Revalidate source, destination, and same-drive status immediately before moving
+                from nexora.plan import is_same_drive
+
                 if not move.source.is_file():
                     return {
                         "moved": moved_count,
@@ -128,6 +130,14 @@ def run_plan(plan: list[PlannedMove], log_path: Path | str) -> dict[str, Any]:
                         "refused": refused_count,
                         "stopped": True,
                         "reason": f"Source file missing before move: {move.source}",
+                    }
+                if not is_same_drive(move.source, move.target):
+                    return {
+                        "moved": moved_count,
+                        "skipped": skipped_count,
+                        "refused": refused_count,
+                        "stopped": True,
+                        "reason": f"Refused cross-drive move before execution: {move.source} -> {move.target}",
                     }
                 if move.target.exists():
                     return {
@@ -138,8 +148,19 @@ def run_plan(plan: list[PlannedMove], log_path: Path | str) -> dict[str, Any]:
                         "reason": f"Destination already exists before move: {move.target}",
                     }
 
-                # b. Compute the SHA-256 of the source and fsync intent record BEFORE moving
+                # b. Compute the SHA-256 of the source and verify against preview expectation if set
                 src_sha = compute_sha256(move.source)
+                if move.expected_sha256 and src_sha != move.expected_sha256:
+                    return {
+                        "moved": moved_count,
+                        "skipped": skipped_count,
+                        "refused": refused_count,
+                        "stopped": True,
+                        "reason": (
+                            f"Source file changed since preview for {move.source} "
+                            f"(expected {move.expected_sha256}, got {src_sha}). Run halted."
+                        ),
+                    }
                 orig_abs = str(move.source.resolve())
                 target_abs = str(move.target.resolve())
 

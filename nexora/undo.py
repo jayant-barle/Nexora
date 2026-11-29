@@ -31,11 +31,13 @@ def inspect_run_journal(run_dir: Path | str) -> dict[str, Any]:
             "transactions": [],
             "incomplete_count": 0,
             "corrupt_lines": 0,
+            "conflicts": [],
             "incomplete": [],
         }
 
     tx_map: dict[str, dict[str, Any]] = {}
     corrupt_lines = 0
+    conflicts: list[dict[str, Any]] = []
     for raw_line in jpath.read_text(encoding="utf-8", errors="replace").splitlines():
         line = raw_line.strip()
         if not line:
@@ -52,8 +54,18 @@ def inspect_run_journal(run_dir: Path | str) -> dict[str, Any]:
             corrupt_lines += 1
             continue
         tx_id = str(rec["tx_id"])
-        prev = tx_map.get(tx_id, {})
-        merged = {**prev, **rec}
+        prev = tx_map.get(tx_id)
+        if prev is not None:
+            orig_conflict = rec.get("original") != prev.get("original")
+            dest_conflict = rec.get("moved_to") != prev.get("moved_to")
+            sha_conflict = bool(
+                rec.get("sha256") and prev.get("sha256") and rec.get("sha256") != prev.get("sha256")
+            )
+            if orig_conflict or dest_conflict or sha_conflict:
+                corrupt_lines += 1
+                conflicts.append({"tx_id": tx_id, "reason": "conflicting_tx_id_record"})
+                continue
+        merged = {**(prev or {}), **rec}
         tx_map[tx_id] = merged
 
     incomplete: list[dict[str, Any]] = []
@@ -121,6 +133,7 @@ def inspect_run_journal(run_dir: Path | str) -> dict[str, Any]:
         "transactions": list(tx_map.values()),
         "incomplete_count": len(incomplete),
         "corrupt_lines": corrupt_lines,
+        "conflicts": conflicts,
         "incomplete": incomplete,
     }
 
