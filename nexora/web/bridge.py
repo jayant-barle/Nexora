@@ -33,7 +33,7 @@ from nexora.metadata import capture_date
 from nexora.mover import create_unique_run_folder, format_size as _format_size, run_plan
 from nexora.names import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extract_name, is_image_or_video
 from nexora.plan import PlannedMove, build_plan
-from nexora.undo import find_latest_active_run_log, undo_run
+from nexora.undo import find_latest_active_run_log, inspect_run_journal, undo_run
 
 SAFETY_FOOTER_TEXT = "Files are moved, not copied. Nothing is deleted."
 
@@ -1513,6 +1513,7 @@ class NexoraBridgeApi:
                 except Exception:
                     undone_info = {"restored": 0}
 
+            j_info = inspect_run_journal(rdir)
             entries.append({
                 "kind": "move_run",
                 "id": rdir.name,
@@ -1520,6 +1521,8 @@ class NexoraBridgeApi:
                 "moved_count": len(moved_items),
                 "undone": undone_info is not None,
                 "restored_count": undone_info.get("restored", 0) if undone_info else 0,
+                "journal_incomplete_count": j_info.get("incomplete_count", 0),
+                "journal_corrupt_lines": j_info.get("corrupt_lines", 0),
                 "samples": [
                     {
                         "original": Path(it.get("original", "")).name,
@@ -1574,12 +1577,25 @@ class NexoraBridgeApi:
             reverse=True,
         )
 
+        journal_info = inspect_run_journal(latest_log.parent) if latest_log else None
+        if journal_info is None and self._runs_dir.is_dir():
+            for rdir in sorted(
+                (d for d in self._runs_dir.iterdir() if d.is_dir() and d.name.startswith("run_")),
+                key=lambda d: d.name,
+                reverse=True,
+            ):
+                if (rdir / "run.journal.jsonl").is_file() and not (rdir / "undone.json").exists():
+                    cand = inspect_run_journal(rdir)
+                    if cand.get("incomplete_count", 0) > 0:
+                        journal_info = cand
+                        break
         return {
             "ok": True,
             "has_active_run": latest_log is not None,
             "run_id": latest_log.parent.name if latest_log else None,
             "movable_count": move_count,
             "corrupt_backups": backups,
+            "journal_status": journal_info,
         }
 
     def execute_undo(self, confirmed: bool = False) -> dict[str, Any]:
@@ -1603,6 +1619,14 @@ class NexoraBridgeApi:
                         f"Undo stopped: {summary.get('reason')}",
                         result=summary,
                         error=summary.get("reason"),
+                    )
+                elif summary.get("status") == "partial":
+                    self._finish_job(
+                        (
+                            f"Undo partial: {summary.get('restored')} restored, "
+                            f"{summary.get('unresolved')} unresolved."
+                        ),
+                        result=summary,
                     )
                 else:
                     self._finish_job(

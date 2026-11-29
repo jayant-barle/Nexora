@@ -42,8 +42,8 @@ def test_mover_oserror_stops_run_and_logs_completed_moves(
     # Sort plan by filename so order is deterministic
     plan.sort(key=lambda m: str(m.source))
 
-    # Monkeypatch os.replace in nexora.mover to fail on the second move
-    real_replace = os.replace
+    # Monkeypatch atomic_move_no_replace in nexora.mover to fail on the second move
+    real_replace = nexora.mover.atomic_move_no_replace
     replace_count = 0
 
     def mock_replace(s, d):
@@ -53,7 +53,7 @@ def test_mover_oserror_stops_run_and_logs_completed_moves(
             raise PermissionError("Access is denied (locked by another process)")
         return real_replace(s, d)
 
-    monkeypatch.setattr(nexora.mover.os, "replace", mock_replace)
+    monkeypatch.setattr(nexora.mover, "atomic_move_no_replace", mock_replace)
 
     log_path = runs / "run.log"
 

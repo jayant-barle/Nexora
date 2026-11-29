@@ -383,8 +383,13 @@
       var badge = document.createElement("span");
       badge.className = "nx-pill-badge";
       if (entry.kind === "move_run") {
-        badge.classList.add(entry.undone ? "is-warn" : "is-good");
-        badge.textContent = entry.undone ? "Undone" : "Completed";
+        if (entry.journal_incomplete_count > 0) {
+          badge.classList.add("is-warn");
+          badge.textContent = "Incomplete (" + entry.journal_incomplete_count + ")";
+        } else {
+          badge.classList.add(entry.undone ? "is-warn" : "is-good");
+          badge.textContent = entry.undone ? "Undone" : "Completed";
+        }
       } else {
         badge.classList.add("is-accent");
         badge.textContent = "Face Scan";
@@ -459,6 +464,24 @@
       el("undo-summary-text").textContent = data.has_active_run
         ? "Latest active run: " + data.run_id + " (" + (data.move_count || 0) + " moved file(s) ready to restore)"
         : "No active move run available to undo.";
+    }
+    var jWarn = el("undo-journal-warnings");
+    if (jWarn) {
+      var inc = (data.journal_status && data.journal_status.incomplete) || [];
+      jWarn.innerHTML = "";
+      jWarn.hidden = inc.length === 0;
+      inc.forEach(function (item) {
+        var row = document.createElement("div");
+        row.style.marginBottom = "6px";
+        var title = document.createElement("strong");
+        title.textContent = "Unresolved transaction (" + (item.recovery_hint || item.state) + "): ";
+        var msg = document.createElement("span");
+        msg.className = "nx-muted";
+        msg.textContent = item.manual_instruction || (item.original + " -> " + item.moved_to);
+        row.appendChild(title);
+        row.appendChild(msg);
+        jWarn.appendChild(row);
+      });
     }
     var wrap = el("undo-backups-list");
     if (!wrap) return;

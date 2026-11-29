@@ -54,7 +54,8 @@ def test_move_worker_thread_error_handling(tmp_path: Path, monkeypatch: pytest.M
         app._set_approve_button_state(True)
 
         # Monkeypatch mover: raise OSError on the second file
-        orig_replace = os.replace
+        import nexora.mover
+        orig_replace = nexora.mover.atomic_move_no_replace
         replace_count = 0
 
         def mock_replace(s, d):
@@ -64,7 +65,7 @@ def test_move_worker_thread_error_handling(tmp_path: Path, monkeypatch: pytest.M
                 raise OSError("Simulated disk I/O error moving second file")
             return orig_replace(s, d)
 
-        monkeypatch.setattr("nexora.mover.os.replace", mock_replace)
+        monkeypatch.setattr("nexora.mover.atomic_move_no_replace", mock_replace)
 
         # Confirm dialog returns True
         monkeypatch.setattr("nexora.ui.messagebox.askyesno", lambda *args, **kwargs: True)
