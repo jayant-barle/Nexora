@@ -22,8 +22,25 @@
     typeCounts: { all: 0, image: 0, video: 0, other: 0 },
     selectedPath: null,
     searchTimer: null,
-    requestSeq: 0
+    requestSeq: 0,
+    explorerRestoredOnce: false,
+    viewPrefsRestoredOnce: false,
+    viewPrefsSeq: 0
   };
+
+  function isValidFileType(ft) {
+    return ft === "all" || ft === "image" || ft === "video" || ft === "other";
+  }
+
+  function persistViewPreferences() {
+    var seq = ++state.viewPrefsSeq;
+    global.NexoraApi.call("set_explorer_view_preferences", {
+      file_type: state.fileType
+    }).then(function (res) {
+      if (seq !== state.viewPrefsSeq) return res;
+      return res;
+    }).catch(function () { return null; });
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -362,10 +379,10 @@
       if (reqId === state.requestSeq) showShelfState("loading");
     }) : 0;
 
-    var preflight = Promise.resolve(null);
+    var folderTask = Promise.resolve(null);
     if (!state.explorerRestoredOnce) {
       state.explorerRestoredOnce = true;
-      preflight = global.NexoraApi.call("restore_explorer_folder").then(function (r) {
+      folderTask = global.NexoraApi.call("restore_explorer_folder").then(function (r) {
         if (r && r.notice && global.NexoraRouter && global.NexoraRouter.notify) {
           global.NexoraRouter.notify(r.notice, "good");
         }
@@ -373,7 +390,20 @@
       }).catch(function () { return null; });
     }
 
-    return preflight.then(function () {
+    var prefsTask = Promise.resolve(null);
+    if (!state.viewPrefsRestoredOnce) {
+      state.viewPrefsRestoredOnce = true;
+      var restoreSeq = state.viewPrefsSeq;
+      prefsTask = global.NexoraApi.call("get_explorer_view_preferences").then(function (p) {
+        if (restoreSeq === state.viewPrefsSeq && p && p.ok && p.preferences && isValidFileType(p.preferences.file_type)) {
+          state.fileType = p.preferences.file_type;
+          updateCategoryCounts(state.typeCounts);
+        }
+        return p;
+      }).catch(function () { return null; });
+    }
+
+    return Promise.all([folderTask, prefsTask]).then(function () {
       return global.NexoraApi.call("list_source_files", state.query, state.fileType, state.page, PAGE_SIZE);
     }).then(function (res) {
         if (reqId !== state.requestSeq) return res;
@@ -438,6 +468,7 @@
     state.page = 1;
     var searchInput = el("lib-search-input");
     if (searchInput) searchInput.value = "";
+    persistViewPreferences();
     refreshLibrary(false);
   }
 
@@ -469,6 +500,7 @@
         if (searchInput) state.query = searchInput.value || "";
         state.fileType = btn.dataset.libType || "all";
         state.page = 1;
+        persistViewPreferences();
         refreshLibrary(false);
       });
     });

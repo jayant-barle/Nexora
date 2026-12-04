@@ -36,9 +36,11 @@ from nexora.names import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extract_name, is_im
 from nexora.plan import PlannedMove, build_plan
 from nexora.settings import (
     get_explorer_last_folder,
+    get_explorer_view_preferences,
     is_face_recognition_enabled,
     is_remember_last_folder_enabled,
     set_explorer_last_folder,
+    set_explorer_view_preferences,
     set_face_recognition_enabled,
     set_remember_last_folder_enabled,
 )
@@ -592,6 +594,23 @@ class NexoraBridgeApi:
             "ok": True,
             "remember_last_folder": saved,
             "remembered_folder": get_explorer_last_folder(self._runs_dir),
+        }
+
+    def get_explorer_view_preferences(self) -> dict[str, Any]:
+        """Return persisted File Explorer view preferences without altering folder state."""
+        return {
+            "ok": True,
+            "preferences": get_explorer_view_preferences(self._runs_dir),
+        }
+
+    def set_explorer_view_preferences(self, prefs: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Persist File Explorer view preferences safely without altering folder state."""
+        if prefs is not None and not isinstance(prefs, dict):
+            return {"ok": False, "error": "preferences must be an object."}
+        saved = set_explorer_view_preferences(prefs, runs_dir=self._runs_dir)
+        return {
+            "ok": True,
+            "preferences": saved,
         }
 
     def open_explorer_folder(self, folder_path: str = "") -> dict[str, Any]:
