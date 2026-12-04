@@ -642,20 +642,48 @@
     renderChips("garden-no-faces-list", withheld.no_faces_samples, "No cached zero-face images.");
   }
 
+  var peopleLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
+  var galleryLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
+  var peopleReqSeq = 0;
+  var galleryReqSeq = 0;
+
+  function setPeopleError(errEl, msg) {
+    if (!errEl) return;
+    errEl.hidden = false;
+    if (global.NexoraSkeleton) {
+      global.NexoraSkeleton.errorBanner(errEl, msg, function () { refreshPeopleAndReports(); });
+    } else {
+      errEl.textContent = msg;
+    }
+  }
+
   function refreshPeopleAndReports() {
     var loadingEl = el("garden-people-loading");
     var errEl = el("garden-people-error");
-    if (loadingEl) loadingEl.hidden = false;
+    var kpiGrid = document.querySelector(".nx-garden-kpi-grid");
+    var suggCard = el("garden-suggestions-card");
     if (errEl) errEl.hidden = true;
+
+    var reqSeq = ++peopleReqSeq;
+    var lSeq = peopleLoader ? peopleLoader.start(function () {
+      if (reqSeq !== peopleReqSeq) return;
+      if (kpiGrid) kpiGrid.classList.add("is-loading-subtle");
+      if (suggCard) suggCard.classList.add("is-loading-subtle");
+      if (loadingEl) {
+        loadingEl.hidden = false;
+        if (global.NexoraSkeleton) global.NexoraSkeleton.peopleCards(loadingEl, 4);
+      }
+    }) : 0;
 
     return global.NexoraApi.call("get_people_state", state.peopleQuery, state.peopleSort)
       .then(function (data) {
+        if (reqSeq !== peopleReqSeq) return data;
+        if (peopleLoader) peopleLoader.finish(lSeq);
+        if (kpiGrid) kpiGrid.classList.remove("is-loading-subtle");
+        if (suggCard) suggCard.classList.remove("is-loading-subtle");
+        if (loadingEl) loadingEl.hidden = true;
         if (!data || !data.ok) {
-          if (loadingEl) loadingEl.hidden = true;
-          if (errEl) {
-            errEl.hidden = false;
-            errEl.textContent = (data && data.error) || "Failed to load people data.";
-          }
+          setPeopleError(errEl, (data && data.error) || "Failed to load people data.");
           return data;
         }
         state.faceRecognitionEnabled = data.face_recognition_enabled !== false;
@@ -683,11 +711,12 @@
         return data;
       })
       .catch(function (err) {
+        if (reqSeq !== peopleReqSeq) return;
+        if (peopleLoader) peopleLoader.finish(lSeq);
+        if (kpiGrid) kpiGrid.classList.remove("is-loading-subtle");
+        if (suggCard) suggCard.classList.remove("is-loading-subtle");
         if (loadingEl) loadingEl.hidden = true;
-        if (errEl) {
-          errEl.hidden = false;
-          errEl.textContent = err && err.message ? err.message : "Error loading people state.";
-        }
+        setPeopleError(errEl, err && err.message ? err.message : "Error loading people state.");
       });
   }
 
@@ -709,10 +738,26 @@
   }
 
   function showGalleryState(mode, msg) {
-    if (el("garden-gallery-loading")) el("garden-gallery-loading").hidden = mode !== "loading";
+    var loadingEl = el("garden-gallery-loading");
+    if (loadingEl) {
+      loadingEl.hidden = mode !== "loading";
+      if (mode === "loading" && global.NexoraSkeleton) {
+        global.NexoraSkeleton.galleryCards(loadingEl, 8);
+      }
+    }
     if (el("garden-gallery-error")) {
       el("garden-gallery-error").hidden = mode !== "error";
-      if (mode === "error") el("garden-gallery-error").textContent = msg || "Could not load photo gallery.";
+      if (mode === "error") {
+        if (global.NexoraSkeleton) {
+          global.NexoraSkeleton.errorBanner(
+            el("garden-gallery-error"),
+            msg || "Could not load photo gallery.",
+            function () { refreshGallery(true); }
+          );
+        } else {
+          el("garden-gallery-error").textContent = msg || "Could not load photo gallery.";
+        }
+      }
     }
     if (el("garden-gallery-empty")) el("garden-gallery-empty").hidden = mode !== "empty";
     if (el("garden-gallery-grid")) el("garden-gallery-grid").hidden = mode !== "grid";
@@ -721,7 +766,10 @@
 
   function refreshGallery(preservePage) {
     if (!preservePage) state.galleryPage = 1;
-    showGalleryState("loading");
+    var reqSeq = ++galleryReqSeq;
+    var lSeq = galleryLoader ? galleryLoader.start(function () {
+      if (reqSeq === galleryReqSeq) showGalleryState("loading");
+    }) : 0;
 
     return global.NexoraApi.call(
       "get_garden_gallery",
@@ -730,6 +778,8 @@
       state.galleryPage,
       GALLERY_PAGE_SIZE
     ).then(function (res) {
+      if (reqSeq !== galleryReqSeq) return res;
+      if (galleryLoader) galleryLoader.finish(lSeq);
       if (!res || !res.ok) {
         showGalleryState("error", (res && res.error) || "Could not load Photo Gallery.");
         return res;

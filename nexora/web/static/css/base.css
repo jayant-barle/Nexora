@@ -1565,6 +1565,150 @@ body {
   }
 }
 
+/* Shared Loading Skeleton System */
+@keyframes nx-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.nx-skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--nx-radius-xs);
+  background-color: var(--nx-card-raised);
+  background-image: linear-gradient(
+    90deg,
+    var(--nx-card-raised) 0%,
+    rgba(237, 237, 237, 0.06) 50%,
+    var(--nx-card-raised) 100%
+  );
+  background-size: 200% 100%;
+  animation: nx-shimmer 1.4s var(--nx-ease) infinite;
+}
+
+.nx-skel-text {
+  height: 12px;
+}
+
+.nx-skel-text.is-sm {
+  width: 38%;
+}
+
+.nx-skel-text.is-md {
+  width: 64%;
+}
+
+.nx-skel-text.is-lg {
+  width: 86%;
+}
+
+.nx-skel-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.nx-skel-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--nx-radius-sm);
+  flex-shrink: 0;
+}
+
+.nx-skel-pill {
+  width: 68px;
+  height: 22px;
+  border-radius: var(--nx-radius-xs);
+  flex-shrink: 0;
+}
+
+.nx-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--nx-border);
+}
+
+.nx-skel-row:last-child {
+  border-bottom: none;
+}
+
+.nx-skel-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nx-skel-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.nx-skel-preview {
+  width: 100%;
+  height: 180px;
+  border-radius: var(--nx-radius-sm);
+}
+
+.nx-skel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.nx-skel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nx-skel-thumbs {
+  display: flex;
+  gap: 8px;
+}
+
+.nx-skel-gallery-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.nx-skel-gallery-img {
+  width: 100%;
+  height: 126px;
+  border-radius: 0;
+}
+
+.nx-skel-table-row td {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.is-loading-subtle {
+  opacity: 0.6;
+  transition: opacity var(--nx-dur-fast) var(--nx-ease);
+}
+
+.nx-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--nx-danger);
+  font-size: 13px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

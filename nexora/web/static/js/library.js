@@ -55,6 +55,9 @@
     });
   }
 
+  var shelfLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
+  var deskLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
+
   function showShelfState(mode, message) {
     var loadingEl = el("lib-loading");
     var errEl = el("lib-error");
@@ -62,10 +65,25 @@
     var listEl = el("lib-file-list");
     var pageBar = el("lib-pagination");
 
-    if (loadingEl) loadingEl.hidden = mode !== "loading";
+    if (loadingEl) {
+      loadingEl.hidden = mode !== "loading";
+      if (mode === "loading" && global.NexoraSkeleton) {
+        global.NexoraSkeleton.fileRows(loadingEl, 6);
+      }
+    }
     if (errEl) {
       errEl.hidden = mode !== "error";
-      if (mode === "error") errEl.textContent = message || "Could not read files from source folder.";
+      if (mode === "error") {
+        if (global.NexoraSkeleton) {
+          global.NexoraSkeleton.errorBanner(
+            errEl,
+            message || "Could not read files from source folder.",
+            function () { refreshLibrary(true); }
+          );
+        } else {
+          errEl.textContent = message || "Could not read files from source folder.";
+        }
+      }
     }
     if (emptyEl) emptyEl.hidden = mode !== "empty";
     if (listEl) listEl.hidden = mode !== "list";
@@ -157,18 +175,25 @@
     state.selectedPath = filePath;
     highlightSelectedRow();
 
-    if (el("lib-desk-idle")) el("lib-desk-idle").hidden = true;
-    if (el("lib-desk-error")) el("lib-desk-error").hidden = true;
-    if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
-    if (el("lib-desk-loading")) el("lib-desk-loading").hidden = false;
+    var dSeq = deskLoader ? deskLoader.start(function () {
+      if (el("lib-desk-idle")) el("lib-desk-idle").hidden = true;
+      if (el("lib-desk-error")) el("lib-desk-error").hidden = true;
+      if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
+      if (el("lib-desk-loading")) {
+        el("lib-desk-loading").hidden = false;
+        if (global.NexoraSkeleton) global.NexoraSkeleton.detailCard(el("lib-desk-loading"));
+      }
+    }) : 0;
 
     global.NexoraApi.call("inspect_source_file", filePath)
       .then(function (res) {
         if (state.selectedPath !== filePath) return;
+        if (deskLoader) deskLoader.finish(dSeq);
         renderInspection(res);
       })
       .catch(function (err) {
         if (state.selectedPath !== filePath) return;
+        if (deskLoader) deskLoader.finish(dSeq);
         renderInspection({ ok: false, error: err && err.message ? err.message : "Inspection error." });
       });
   }
@@ -319,11 +344,14 @@
 
     var reqId = ++state.requestSeq;
     var srcBadge = el("lib-source-badge");
-    showShelfState("loading");
+    var lSeq = shelfLoader ? shelfLoader.start(function () {
+      if (reqId === state.requestSeq) showShelfState("loading");
+    }) : 0;
 
     return global.NexoraApi.call("list_source_files", state.query, state.fileType, state.page, PAGE_SIZE)
       .then(function (res) {
         if (reqId !== state.requestSeq) return res;
+        if (shelfLoader) shelfLoader.finish(lSeq);
         if (!res || !res.ok) {
           updateCategoryCounts({ all: 0, image: 0, video: 0, other: 0 });
           showShelfState("error", (res && res.error) || "Could not load source folder.");
