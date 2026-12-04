@@ -14,6 +14,7 @@
    */
   function createLoader(opts) {
     var delayMs = (opts && typeof opts.delayMs === "number") ? opts.delayMs : 90;
+    var defaultOnHide = opts && typeof opts.onHide === "function" ? opts.onHide : null;
     var timer = null;
     var activeSeq = 0;
 
@@ -43,11 +44,13 @@
         if (seq !== undefined && seq !== activeSeq) return false;
         clearTimer();
         if (typeof onHide === "function") onHide();
+        else if (defaultOnHide) defaultOnHide();
         return true;
       },
       cancel: function () {
         activeSeq++;
         clearTimer();
+        if (defaultOnHide) defaultOnHide();
       }
     };
   }

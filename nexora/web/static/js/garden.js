@@ -642,8 +642,14 @@
     renderChips("garden-no-faces-list", withheld.no_faces_samples, "No cached zero-face images.");
   }
 
-  var peopleLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
-  var galleryLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
+  var peopleLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({
+    delayMs: 90,
+    onHide: function () { if (el("garden-people-loading")) el("garden-people-loading").removeAttribute("aria-busy"); }
+  }) : null;
+  var galleryLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({
+    delayMs: 90,
+    onHide: function () { if (el("garden-gallery-loading")) el("garden-gallery-loading").removeAttribute("aria-busy"); }
+  }) : null;
   var peopleReqSeq = 0;
   var galleryReqSeq = 0;
 
@@ -743,6 +749,8 @@
       loadingEl.hidden = mode !== "loading";
       if (mode === "loading" && global.NexoraSkeleton) {
         global.NexoraSkeleton.galleryCards(loadingEl, 8);
+      } else {
+        loadingEl.removeAttribute("aria-busy");
       }
     }
     if (el("garden-gallery-error")) {

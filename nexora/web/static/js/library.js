@@ -55,8 +55,14 @@
     });
   }
 
-  var shelfLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
-  var deskLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null;
+  var shelfLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({
+    delayMs: 90,
+    onHide: function () { if (el("lib-loading")) el("lib-loading").removeAttribute("aria-busy"); }
+  }) : null;
+  var deskLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({
+    delayMs: 90,
+    onHide: function () { if (el("lib-desk-loading")) el("lib-desk-loading").removeAttribute("aria-busy"); }
+  }) : null;
 
   function showShelfState(mode, message) {
     var loadingEl = el("lib-loading");
@@ -69,6 +75,8 @@
       loadingEl.hidden = mode !== "loading";
       if (mode === "loading" && global.NexoraSkeleton) {
         global.NexoraSkeleton.fileRows(loadingEl, 6);
+      } else {
+        loadingEl.removeAttribute("aria-busy");
       }
     }
     if (errEl) {
@@ -97,13 +105,19 @@
       var noteEl = el("lib-desk-idle-text");
       if (noteEl && promptText) noteEl.textContent = promptText;
     }
-    if (el("lib-desk-loading")) el("lib-desk-loading").hidden = true;
+    if (el("lib-desk-loading")) {
+      el("lib-desk-loading").hidden = true;
+      el("lib-desk-loading").removeAttribute("aria-busy");
+    }
     if (el("lib-desk-error")) el("lib-desk-error").hidden = true;
     if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
   }
 
   function renderInspection(res) {
-    if (el("lib-desk-loading")) el("lib-desk-loading").hidden = true;
+    if (el("lib-desk-loading")) {
+      el("lib-desk-loading").hidden = true;
+      el("lib-desk-loading").removeAttribute("aria-busy");
+    }
     if (!res || !res.ok || !res.file) {
       if (el("lib-desk-idle")) el("lib-desk-idle").hidden = true;
       if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
