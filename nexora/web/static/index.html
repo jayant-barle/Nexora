@@ -81,7 +81,7 @@
             <span id="topbar-workspace-text" class="nx-workspace-text">No source selected</span>
           </div>
           <span id="topbar-status-badge" class="nx-pill-badge is-accent">Ready</span>
-          <button class="nx-icon-btn" type="button" data-room-target="secret-vault" title="Settings &amp; Privacy" aria-label="Settings and Privacy">
+          <button class="nx-icon-btn" type="button" data-room-target="secret-vault" data-nx-tooltip="Settings &amp; Privacy" data-nx-tooltip-pos="bottom" aria-label="Settings and Privacy">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         </div>
@@ -308,9 +308,9 @@
                     </tr>
                   </thead>
                   <tbody id="dash-activity-tbody">
-                    <tr>
-                      <td colspan="3" class="nx-muted">Loading recent activity...</td>
-                    </tr>
+                    <tr class="nx-skel-table-row" aria-hidden="true"><td><div class="nx-skel nx-skel-text is-lg"></div></td><td><div class="nx-skel nx-skel-text is-md"></div></td><td><div class="nx-skel nx-skel-text is-sm"></div></td></tr>
+                    <tr class="nx-skel-table-row" aria-hidden="true"><td><div class="nx-skel nx-skel-text is-md"></div></td><td><div class="nx-skel nx-skel-text is-sm"></div></td><td><div class="nx-skel nx-skel-text is-lg"></div></td></tr>
+                    <tr class="nx-skel-table-row" aria-hidden="true"><td><div class="nx-skel nx-skel-text is-sm"></div></td><td><div class="nx-skel nx-skel-text is-lg"></div></td><td><div class="nx-skel nx-skel-text is-md"></div></td></tr>
                   </tbody>
                 </table>
               </div>
@@ -693,7 +693,9 @@
                   <tr><th>Run / Log</th><th>Details</th><th>Status</th></tr>
                 </thead>
                 <tbody id="hist-tbody">
-                  <tr><td colspan="3" class="nx-muted">Loading activity logs...</td></tr>
+                  <tr class="nx-skel-table-row" aria-hidden="true"><td><div class="nx-skel nx-skel-text is-lg"></div></td><td><div class="nx-skel nx-skel-text is-md"></div></td><td><div class="nx-skel nx-skel-text is-sm"></div></td></tr>
+                  <tr class="nx-skel-table-row" aria-hidden="true"><td><div class="nx-skel nx-skel-text is-md"></div></td><td><div class="nx-skel nx-skel-text is-sm"></div></td><td><div class="nx-skel nx-skel-text is-lg"></div></td></tr>
+                  <tr class="nx-skel-table-row" aria-hidden="true"><td><div class="nx-skel nx-skel-text is-sm"></div></td><td><div class="nx-skel nx-skel-text is-lg"></div></td><td><div class="nx-skel nx-skel-text is-md"></div></td></tr>
                 </tbody>
               </table>
             </div>
@@ -720,6 +722,16 @@
             </div>
             <div id="undo-progress-text" class="nx-muted" style="margin-bottom: 10px;" hidden></div>
             <div id="undo-journal-warnings" class="nx-banner-safe" style="margin-bottom: 14px;" hidden></div>
+            <div class="nx-banner-safe" style="margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+              <div>
+                <div style="font-weight: 500;">Remember Last Folder</div>
+                <div class="nx-muted">Restore the last opened File Explorer folder on startup.</div>
+              </div>
+              <label class="nx-inline-check" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input id="setting-remember-folder" type="checkbox" checked />
+                <span>Enabled</span>
+              </label>
+            </div>
             <div>
               <div class="nx-muted" style="font-weight: 600; margin-bottom: 8px;">Corrupt Backup Files</div>
               <div id="undo-backups-list" class="nx-people-chips">
@@ -756,7 +768,7 @@
   <div id="nx-toast-region" class="nx-toast-region" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Explicit Confirmation Modal for Identity Operations -->
-  <div id="garden-confirm-modal" class="nx-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="garden-modal-title" hidden>
+  <div id="garden-confirm-modal" class="nx-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="garden-modal-title" aria-describedby="garden-modal-body" hidden>
     <div class="nx-modal-dialog">
       <h3 id="garden-modal-title" class="nx-card-title" style="margin-top: 0;">Confirm Action</h3>
       <p id="garden-modal-body" style="margin: 8px 0;"></p>
@@ -769,6 +781,8 @@
   </div>
 
   <script defer src="/static/js/api.js"></script>
+  <script defer src="/static/js/skeleton.js"></script>
+  <script defer src="/static/js/tooltip.js"></script>
   <script defer src="/static/js/library.js"></script>
   <script defer src="/static/js/garden.js"></script>
   <script defer src="/static/js/router.js"></script>

@@ -22,8 +22,25 @@
     typeCounts: { all: 0, image: 0, video: 0, other: 0 },
     selectedPath: null,
     searchTimer: null,
-    requestSeq: 0
+    requestSeq: 0,
+    explorerRestoredOnce: false,
+    viewPrefsRestoredOnce: false,
+    viewPrefsSeq: 0
   };
+
+  function isValidFileType(ft) {
+    return ft === "all" || ft === "image" || ft === "video" || ft === "other";
+  }
+
+  function persistViewPreferences() {
+    var seq = ++state.viewPrefsSeq;
+    global.NexoraApi.call("set_explorer_view_preferences", {
+      file_type: state.fileType
+    }).then(function (res) {
+      if (seq !== state.viewPrefsSeq) return res;
+      return res;
+    }).catch(function () { return null; });
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -55,6 +72,15 @@
     });
   }
 
+  var shelfLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({
+    delayMs: 90,
+    onHide: function () { if (el("lib-loading")) el("lib-loading").removeAttribute("aria-busy"); }
+  }) : null;
+  var deskLoader = global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({
+    delayMs: 90,
+    onHide: function () { if (el("lib-desk-loading")) el("lib-desk-loading").removeAttribute("aria-busy"); }
+  }) : null;
+
   function showShelfState(mode, message) {
     var loadingEl = el("lib-loading");
     var errEl = el("lib-error");
@@ -62,10 +88,27 @@
     var listEl = el("lib-file-list");
     var pageBar = el("lib-pagination");
 
-    if (loadingEl) loadingEl.hidden = mode !== "loading";
+    if (loadingEl) {
+      loadingEl.hidden = mode !== "loading";
+      if (mode === "loading" && global.NexoraSkeleton) {
+        global.NexoraSkeleton.fileRows(loadingEl, 6);
+      } else {
+        loadingEl.removeAttribute("aria-busy");
+      }
+    }
     if (errEl) {
       errEl.hidden = mode !== "error";
-      if (mode === "error") errEl.textContent = message || "Could not read files from source folder.";
+      if (mode === "error") {
+        if (global.NexoraSkeleton) {
+          global.NexoraSkeleton.errorBanner(
+            errEl,
+            message || "Could not read files from source folder.",
+            function () { refreshLibrary(true); }
+          );
+        } else {
+          errEl.textContent = message || "Could not read files from source folder.";
+        }
+      }
     }
     if (emptyEl) emptyEl.hidden = mode !== "empty";
     if (listEl) listEl.hidden = mode !== "list";
@@ -79,13 +122,19 @@
       var noteEl = el("lib-desk-idle-text");
       if (noteEl && promptText) noteEl.textContent = promptText;
     }
-    if (el("lib-desk-loading")) el("lib-desk-loading").hidden = true;
+    if (el("lib-desk-loading")) {
+      el("lib-desk-loading").hidden = true;
+      el("lib-desk-loading").removeAttribute("aria-busy");
+    }
     if (el("lib-desk-error")) el("lib-desk-error").hidden = true;
     if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
   }
 
   function renderInspection(res) {
-    if (el("lib-desk-loading")) el("lib-desk-loading").hidden = true;
+    if (el("lib-desk-loading")) {
+      el("lib-desk-loading").hidden = true;
+      el("lib-desk-loading").removeAttribute("aria-busy");
+    }
     if (!res || !res.ok || !res.file) {
       if (el("lib-desk-idle")) el("lib-desk-idle").hidden = true;
       if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
@@ -157,18 +206,25 @@
     state.selectedPath = filePath;
     highlightSelectedRow();
 
-    if (el("lib-desk-idle")) el("lib-desk-idle").hidden = true;
-    if (el("lib-desk-error")) el("lib-desk-error").hidden = true;
-    if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
-    if (el("lib-desk-loading")) el("lib-desk-loading").hidden = false;
+    var dSeq = deskLoader ? deskLoader.start(function () {
+      if (el("lib-desk-idle")) el("lib-desk-idle").hidden = true;
+      if (el("lib-desk-error")) el("lib-desk-error").hidden = true;
+      if (el("lib-desk-content")) el("lib-desk-content").hidden = true;
+      if (el("lib-desk-loading")) {
+        el("lib-desk-loading").hidden = false;
+        if (global.NexoraSkeleton) global.NexoraSkeleton.detailCard(el("lib-desk-loading"));
+      }
+    }) : 0;
 
     global.NexoraApi.call("inspect_source_file", filePath)
       .then(function (res) {
         if (state.selectedPath !== filePath) return;
+        if (deskLoader) deskLoader.finish(dSeq);
         renderInspection(res);
       })
       .catch(function (err) {
         if (state.selectedPath !== filePath) return;
+        if (deskLoader) deskLoader.finish(dSeq);
         renderInspection({ ok: false, error: err && err.message ? err.message : "Inspection error." });
       });
   }
@@ -319,11 +375,39 @@
 
     var reqId = ++state.requestSeq;
     var srcBadge = el("lib-source-badge");
-    showShelfState("loading");
+    var lSeq = shelfLoader ? shelfLoader.start(function () {
+      if (reqId === state.requestSeq) showShelfState("loading");
+    }) : 0;
 
-    return global.NexoraApi.call("list_source_files", state.query, state.fileType, state.page, PAGE_SIZE)
-      .then(function (res) {
+    var folderTask = Promise.resolve(null);
+    if (!state.explorerRestoredOnce) {
+      state.explorerRestoredOnce = true;
+      folderTask = global.NexoraApi.call("restore_explorer_folder").then(function (r) {
+        if (r && r.notice && global.NexoraRouter && global.NexoraRouter.notify) {
+          global.NexoraRouter.notify(r.notice, "good");
+        }
+        return r;
+      }).catch(function () { return null; });
+    }
+
+    var prefsTask = Promise.resolve(null);
+    if (!state.viewPrefsRestoredOnce) {
+      state.viewPrefsRestoredOnce = true;
+      var restoreSeq = state.viewPrefsSeq;
+      prefsTask = global.NexoraApi.call("get_explorer_view_preferences").then(function (p) {
+        if (restoreSeq === state.viewPrefsSeq && p && p.ok && p.preferences && isValidFileType(p.preferences.file_type)) {
+          state.fileType = p.preferences.file_type;
+          updateCategoryCounts(state.typeCounts);
+        }
+        return p;
+      }).catch(function () { return null; });
+    }
+
+    return Promise.all([folderTask, prefsTask]).then(function () {
+      return global.NexoraApi.call("list_source_files", state.query, state.fileType, state.page, PAGE_SIZE);
+    }).then(function (res) {
         if (reqId !== state.requestSeq) return res;
+        if (shelfLoader) shelfLoader.finish(lSeq);
         if (!res || !res.ok) {
           updateCategoryCounts({ all: 0, image: 0, video: 0, other: 0 });
           showShelfState("error", (res && res.error) || "Could not load source folder.");
@@ -384,6 +468,7 @@
     state.page = 1;
     var searchInput = el("lib-search-input");
     if (searchInput) searchInput.value = "";
+    persistViewPreferences();
     refreshLibrary(false);
   }
 
@@ -415,6 +500,7 @@
         if (searchInput) state.query = searchInput.value || "";
         state.fileType = btn.dataset.libType || "all";
         state.page = 1;
+        persistViewPreferences();
         refreshLibrary(false);
       });
     });
@@ -426,12 +512,24 @@
       });
     }
 
-    var pickSourceInline = function () {
-      var topPick = document.getElementById("btn-pick-source");
-      if (topPick) topPick.click();
+    var pickExplorerFolder = function () {
+      global.NexoraApi.call("pick_explorer_folder").then(function (res) {
+        if (!res || res.cancelled) return;
+        if (!res.ok) {
+          if (global.NexoraRouter && global.NexoraRouter.notify) {
+            global.NexoraRouter.notify(res.error || "Could not open folder.", "error");
+          }
+          return;
+        }
+        refreshLibrary(false);
+      }).catch(function (err) {
+        if (global.NexoraRouter && global.NexoraRouter.notify) {
+          global.NexoraRouter.notify((err && err.message) || "Could not open folder.", "error");
+        }
+      });
     };
-    if (el("lib-pick-source-btn")) el("lib-pick-source-btn").addEventListener("click", pickSourceInline);
-    if (el("lib-empty-pick-btn")) el("lib-empty-pick-btn").addEventListener("click", pickSourceInline);
+    if (el("lib-pick-source-btn")) el("lib-pick-source-btn").addEventListener("click", pickExplorerFolder);
+    if (el("lib-empty-pick-btn")) el("lib-empty-pick-btn").addEventListener("click", pickExplorerFolder);
 
     if (el("lib-prev-page")) {
       el("lib-prev-page").addEventListener("click", function () {

@@ -42,6 +42,7 @@
 
   function navigateTo(roomId) {
     var target = normalizeRoom(roomId);
+    if (global.NexoraConfirm && global.NexoraConfirm.close) global.NexoraConfirm.close();
     document.body.dataset.room = target;
 
     var titleEl = el("topbar-page-title");
@@ -640,34 +641,115 @@
     }, 450);
   }
 
+  var roomLoaders = {
+    dashboard: global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null,
+    "potion-workshop": global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null,
+    "memory-room": global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null,
+    "secret-vault": global.NexoraSkeleton ? global.NexoraSkeleton.createLoader({ delayMs: 90 }) : null
+  };
+
+  function setRoomSubtleLoading(selectors, active) {
+    selectors.forEach(function (sel) {
+      var node = document.querySelector(sel);
+      if (node) node.classList.toggle("is-loading-subtle", Boolean(active));
+    });
+  }
+
   function refreshRoomData(roomId) {
+    var skel = global.NexoraSkeleton;
+    var loader = roomLoaders[roomId] || null;
     if (roomId === "dashboard") {
+      var dSeq = loader ? loader.start(function () {
+        setRoomSubtleLoading(["#dashboard-panel .nx-kpi-grid", "#dashboard-panel .nx-hero-analytics"], true);
+        if (skel) skel.tableRows(el("dash-activity-tbody"), 3, 4);
+      }) : 0;
       return global.NexoraApi.call("get_main_hall_summary").then(function (data) {
+        if (loader && !loader.finish(dSeq)) return data;
+        setRoomSubtleLoading(["#dashboard-panel .nx-kpi-grid", "#dashboard-panel .nx-hero-analytics"], false);
+        if (!data || !data.ok) {
+          if (skel) skel.tableError(el("dash-activity-tbody"), 3, (data && data.error) || "Could not load dashboard summary.", function () { refreshRoomData("dashboard"); });
+          return data;
+        }
         renderDashboard(data);
         return data;
+      }).catch(function (err) {
+        if (loader && !loader.finish(dSeq)) return;
+        setRoomSubtleLoading(["#dashboard-panel .nx-kpi-grid", "#dashboard-panel .nx-hero-analytics"], false);
+        if (skel) skel.tableError(el("dash-activity-tbody"), 3, (err && err.message) || "Could not load dashboard summary.", function () { refreshRoomData("dashboard"); });
       });
     } else if (roomId === "library") {
       if (global.NexoraLibrary) return global.NexoraLibrary.refresh(true);
     } else if (roomId === "photo-garden") {
       if (global.NexoraGarden) return global.NexoraGarden.refresh(true);
     } else if (roomId === "potion-workshop") {
-      return global.NexoraApi.call("get_preview_state").then(renderPreviewPlan);
+      var pSeq = loader ? loader.start(function () {
+        if (skel) skel.tableRows(el("org-preview-rows"), 4, 4);
+      }) : 0;
+      return global.NexoraApi.call("get_preview_state").then(function (data) {
+        if (loader && !loader.finish(pSeq)) return data;
+        if (!data || !data.ok) {
+          if (skel) skel.tableError(el("org-preview-rows"), 4, (data && data.error) || "Could not load preview state.", function () { refreshRoomData("potion-workshop"); });
+          return data;
+        }
+        renderPreviewPlan(data);
+        return data;
+      }).catch(function (err) {
+        if (loader && !loader.finish(pSeq)) return;
+        if (skel) skel.tableError(el("org-preview-rows"), 4, (err && err.message) || "Could not load preview state.", function () { refreshRoomData("potion-workshop"); });
+      });
     } else if (roomId === "memory-room") {
+      var mSeq = loader ? loader.start(function () {
+        setRoomSubtleLoading(["#hist-summary-text"], true);
+        if (skel) skel.tableRows(el("hist-tbody"), 3, 5);
+      }) : 0;
       return Promise.all([
         global.NexoraApi.call("list_activity_logs"),
         global.NexoraApi.call("get_undo_status")
       ]).then(function (results) {
+        if (loader && !loader.finish(mSeq)) return results;
+        setRoomSubtleLoading(["#hist-summary-text"], false);
         var logs = results[0];
         var undoSt = results[1];
         if (logs && logs.ok) {
           renderActivityRows(el("hist-tbody"), logs.entries || [], "No scan logs or organization runs recorded in runs/ yet.");
+        } else if (skel) {
+          skel.tableError(el("hist-tbody"), 3, (logs && logs.error) || "Could not load activity logs.", function () { refreshRoomData("memory-room"); });
         }
         if (undoSt && undoSt.ok) {
           renderUndoStatus(undoSt);
         }
+      }).catch(function (err) {
+        if (loader && !loader.finish(mSeq)) return;
+        setRoomSubtleLoading(["#hist-summary-text"], false);
+        if (skel) skel.tableError(el("hist-tbody"), 3, (err && err.message) || "Could not load activity history.", function () { refreshRoomData("memory-room"); });
       });
     } else if (roomId === "secret-vault") {
-      return global.NexoraApi.call("get_undo_status").then(renderUndoStatus);
+      var vSeq = loader ? loader.start(function () {
+        setRoomSubtleLoading(["#undo-summary-text"], true);
+        if (skel) skel.chips(el("undo-backups-list"), 3);
+      }) : 0;
+      return Promise.all([
+        global.NexoraApi.call("get_undo_status"),
+        global.NexoraApi.call("get_explorer_settings")
+      ]).then(function (results) {
+        var data = results[0];
+        var exp = results[1];
+        if (loader && !loader.finish(vSeq)) return data;
+        setRoomSubtleLoading(["#undo-summary-text"], false);
+        if (exp && exp.ok && el("setting-remember-folder")) {
+          el("setting-remember-folder").checked = Boolean(exp.remember_last_folder);
+        }
+        if (!data || !data.ok) {
+          if (skel) skel.errorBanner(el("undo-backups-list"), (data && data.error) || "Could not load settings status.", function () { refreshRoomData("secret-vault"); });
+          return data;
+        }
+        renderUndoStatus(data);
+        return data;
+      }).catch(function (err) {
+        if (loader && !loader.finish(vSeq)) return;
+        setRoomSubtleLoading(["#undo-summary-text"], false);
+        if (skel) skel.errorBanner(el("undo-backups-list"), (err && err.message) || "Could not load settings status.", function () { refreshRoomData("secret-vault"); });
+      });
     } else if (roomId === "crystal-chamber") {
       return global.NexoraApi.call("get_crystal_chamber_status").then(function (data) {
         if (!data || !data.ok) return;
@@ -769,6 +851,7 @@
           }
           jobBusy = true;
           syncJobControls(true);
+          if (global.NexoraSkeleton) global.NexoraSkeleton.tableRows(el("org-preview-rows"), 4, 4);
           pollJobUntilDone("preview", function (job) {
             if (job && job.last_result) renderPreviewPlan(job.last_result);
             else refreshRoomData("potion-workshop");
@@ -861,6 +944,29 @@
       });
     }
 
+    if (el("setting-remember-folder")) {
+      el("setting-remember-folder").addEventListener("change", function () {
+        var box = el("setting-remember-folder");
+        var desired = Boolean(box.checked);
+        global.NexoraApi.call("set_remember_last_folder", desired).then(function (res) {
+          if (!res || !res.ok) {
+            box.checked = !desired;
+            notify((res && res.error) || "Could not update folder preference.", "error");
+            return;
+          }
+          notify(
+            res.remember_last_folder
+              ? "Remember Last Folder enabled."
+              : "Remember Last Folder disabled; saved folder cleared.",
+            "good"
+          );
+        }).catch(function (err) {
+          box.checked = !desired;
+          notify((err && err.message) || "Could not update folder preference.", "error");
+        });
+      });
+    }
+
     function bindHistoryAction(btnId, kind, methodName, modalTitle, confirmLabel, summaryId, runningText) {
       if (!el(btnId)) return;
       el(btnId).addEventListener("click", function () {
@@ -900,6 +1006,7 @@
           global.NexoraGarden.confirm({
             title: modalTitle,
             body: (el(summaryId) && el(summaryId).textContent) || (confirmLabel + "?"),
+            warning: "Atomic no-overwrite moves with SHA-256 verification.",
             confirmLabel: confirmLabel,
             onConfirm: runAction
           });
@@ -928,6 +1035,8 @@
     closeBtn.type = "button";
     closeBtn.className = "nx-toast-close";
     closeBtn.setAttribute("aria-label", "Dismiss message");
+    closeBtn.setAttribute("data-nx-tooltip", "Dismiss message");
+    closeBtn.setAttribute("data-nx-tooltip-pos", "left");
     closeBtn.textContent = "×";
     closeBtn.addEventListener("click", function () {
       toast.remove();
@@ -950,6 +1059,16 @@
     refreshAppState().then(function () {
       refreshRoomData("dashboard");
       refreshRoomData("crystal-chamber");
+    });
+  });
+
+  global.addEventListener("pagehide", function () {
+    if (activePollTimer) {
+      clearInterval(activePollTimer);
+      activePollTimer = null;
+    }
+    Object.keys(roomLoaders).forEach(function (k) {
+      if (roomLoaders[k] && roomLoaders[k].cancel) roomLoaders[k].cancel();
     });
   });
 

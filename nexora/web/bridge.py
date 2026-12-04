@@ -34,7 +34,16 @@ from nexora.metadata import capture_date
 from nexora.mover import compute_sha256, create_unique_run_folder, format_size as _format_size, run_plan
 from nexora.names import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, extract_name, is_image_or_video
 from nexora.plan import PlannedMove, build_plan
-from nexora.settings import is_face_recognition_enabled, set_face_recognition_enabled
+from nexora.settings import (
+    get_explorer_last_folder,
+    get_explorer_view_preferences,
+    is_face_recognition_enabled,
+    is_remember_last_folder_enabled,
+    set_explorer_last_folder,
+    set_explorer_view_preferences,
+    set_face_recognition_enabled,
+    set_remember_last_folder_enabled,
+)
 from nexora.undo import (
     find_latest_active_run_log,
     find_latest_redo_run,
@@ -93,6 +102,7 @@ class NexoraBridgeApi:
         self._state_lock = threading.RLock()
         self._source_dir: Path | None = None
         self._dest_dir: Path | None = None
+        self._explorer_dir: Path | None = None
         self._current_plan: list[PlannedMove] = []
         self._preview_id: str | None = None
         self._preview_created_at: str | None = None
@@ -284,7 +294,9 @@ class NexoraBridgeApi:
                 return list(self._dir_cache_entries)
         entries = sorted(src.iterdir(), key=lambda p: p.name.lower())
         with self._state_lock:
-            if self._source_dir and self._source_dir.resolve() == resolved:
+            if (self._source_dir and self._source_dir.resolve() == resolved) or (
+                self._explorer_dir and self._explorer_dir.resolve() == resolved
+            ):
                 self._dir_cache_src = resolved
                 self._dir_cache_entries = list(entries)
         return entries
@@ -317,10 +329,10 @@ class NexoraBridgeApi:
             if resolved.is_relative_to(self._crops_dir) and resolved.suffix.lower() in IMAGE_EXTENSIONS:
                 return True
 
-            # 2. Top-level image files directly inside the user-selected source folder
+            # 2. Top-level image files directly inside the active source or File Explorer folder
             with self._state_lock:
-                src = self._source_dir
-            if src is not None:
+                roots = [p for p in (self._source_dir, self._explorer_dir) if p is not None]
+            for src in roots:
                 src_resolved = src.resolve()
                 if resolved.parent == src_resolved and resolved.suffix.lower() in IMAGE_EXTENSIONS:
                     return True
@@ -418,6 +430,7 @@ class NexoraBridgeApi:
                 if new_src != self._source_dir:
                     self._dir_cache_src = None
                     self._dir_cache_entries = []
+                    self._explorer_dir = None
 
                 self._source_dir = new_src
                 self._dest_dir = new_dst
@@ -559,6 +572,135 @@ class NexoraBridgeApi:
     # Room 2: Magical Library (Top-level source file browser)
     # ------------------------------------------------------------------
 
+    def _get_explorer_source_dir(self) -> Path | None:
+        """Return File Explorer's active directory (scoped _explorer_dir or workspace _source_dir)."""
+        with self._state_lock:
+            return self._explorer_dir if self._explorer_dir is not None else self._source_dir
+
+    def get_explorer_settings(self) -> dict[str, Any]:
+        """Return File Explorer Remember Last Folder settings."""
+        return {
+            "ok": True,
+            "remember_last_folder": is_remember_last_folder_enabled(self._runs_dir),
+            "remembered_folder": get_explorer_last_folder(self._runs_dir),
+        }
+
+    def set_remember_last_folder(self, enabled: bool) -> dict[str, Any]:
+        """Persist Remember Last Folder toggle; clears saved folder when disabled."""
+        if not isinstance(enabled, bool):
+            return {"ok": False, "error": "enabled must be a boolean."}
+        saved = set_remember_last_folder_enabled(enabled, runs_dir=self._runs_dir)
+        return {
+            "ok": True,
+            "remember_last_folder": saved,
+            "remembered_folder": get_explorer_last_folder(self._runs_dir),
+        }
+
+    def get_explorer_view_preferences(self) -> dict[str, Any]:
+        """Return persisted File Explorer view preferences without altering folder state."""
+        return {
+            "ok": True,
+            "preferences": get_explorer_view_preferences(self._runs_dir),
+        }
+
+    def set_explorer_view_preferences(self, prefs: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Persist File Explorer view preferences safely without altering folder state."""
+        if prefs is not None and not isinstance(prefs, dict):
+            return {"ok": False, "error": "preferences must be an object."}
+        saved = set_explorer_view_preferences(prefs, runs_dir=self._runs_dir)
+        return {
+            "ok": True,
+            "preferences": saved,
+        }
+
+    def open_explorer_folder(self, folder_path: str = "") -> dict[str, Any]:
+        """Validate, open, and optionally remember a folder exclusively for File Explorer."""
+        try:
+            candidate = self._validate_clean_path_input(folder_path)
+        except ValueError as err:
+            return {"ok": False, "error": str(err)}
+        if not candidate.is_dir():
+            return {"ok": False, "error": f"Folder does not exist: {candidate}"}
+        try:
+            with os.scandir(candidate) as it:
+                next(it, None)
+        except OSError as err:
+            return {"ok": False, "error": f"Folder is not accessible: {err}"}
+
+        with self._state_lock:
+            self._explorer_dir = candidate
+            self._dir_cache_src = None
+            self._dir_cache_entries = []
+
+        if is_remember_last_folder_enabled(self._runs_dir):
+            set_explorer_last_folder(str(candidate), runs_dir=self._runs_dir)
+
+        return {
+            "ok": True,
+            "explorer_dir": str(candidate),
+            "folder_name": candidate.name or str(candidate),
+        }
+
+    def pick_explorer_folder(self) -> dict[str, Any]:
+        """Open native OS folder picker exclusively for File Explorer."""
+        selected: str | None = None
+        if self._folder_picker is not None:
+            selected = self._folder_picker("explorer")
+        elif self._window is not None:
+            import webview
+
+            dialog_type = getattr(webview, "FileDialog", None)
+            folder_const = dialog_type.FOLDER if dialog_type else webview.FOLDER_DIALOG
+            result = self._window.create_file_dialog(folder_const)
+            if result and len(result) > 0:
+                selected = str(result[0])
+        else:
+            return {"ok": False, "error": "Folder dialog unavailable without active window."}
+
+        if not selected:
+            return {"ok": True, "cancelled": True}
+        return self.open_explorer_folder(selected)
+
+    def restore_explorer_folder(self) -> dict[str, Any]:
+        """Restore File Explorer's remembered folder without altering global startup state."""
+        with self._state_lock:
+            existing = self._explorer_dir if self._explorer_dir is not None else self._source_dir
+        if existing is not None:
+            return {"ok": True, "restored": False, "explorer_dir": str(existing)}
+
+        if not is_remember_last_folder_enabled(self._runs_dir):
+            return {"ok": True, "restored": False, "enabled": False}
+
+        raw = get_explorer_last_folder(self._runs_dir)
+        if not raw:
+            return {"ok": True, "restored": False}
+
+        try:
+            candidate = self._validate_clean_path_input(raw)
+            if not candidate.is_dir():
+                raise FileNotFoundError("Remembered folder no longer exists")
+            with os.scandir(candidate) as it:
+                next(it, None)
+        except (ValueError, OSError):
+            set_explorer_last_folder("", runs_dir=self._runs_dir)
+            with self._state_lock:
+                self._explorer_dir = None
+            return {
+                "ok": True,
+                "restored": False,
+                "fallback": True,
+                "notice": "Previous File Explorer folder is unavailable; using default.",
+            }
+
+        with self._state_lock:
+            self._explorer_dir = candidate
+        return {
+            "ok": True,
+            "restored": True,
+            "explorer_dir": str(candidate),
+            "folder_name": candidate.name or str(candidate),
+        }
+
     def list_source_files(
         self,
         query: str = "",
@@ -566,14 +708,13 @@ class NexoraBridgeApi:
         page: int | None = None,
         page_size: int = 60,
     ) -> dict[str, Any]:
-        """List top-level files in selected source directory (top-level scan only).
+        """List top-level files in File Explorer's active directory (top-level scan only).
 
         Supports search by filename, type filter ('all', 'image', 'video', 'other'),
         and optional pagination (`page`, `page_size`) to avoid serializing huge directories.
         Subfolders are intentionally skipped per Nexora's top-level safety rule.
         """
-        with self._state_lock:
-            src = self._source_dir
+        src = self._get_explorer_source_dir()
 
         if src is None or not src.is_dir():
             return {
@@ -607,6 +748,12 @@ class NexoraBridgeApi:
                 "subfolders_skipped": 0,
                 "error": f"Could not read source folder: {err}",
             }
+
+        if is_remember_last_folder_enabled(self._runs_dir):
+            try:
+                set_explorer_last_folder(str(src.resolve()), runs_dir=self._runs_dir)
+            except OSError:
+                pass
 
         matched_entries: list[tuple[Path, str, str]] = []
         subfolders_skipped = 0
@@ -701,8 +848,7 @@ class NexoraBridgeApi:
         except ValueError as err:
             return {"ok": False, "error": str(err)}
 
-        with self._state_lock:
-            src = self._source_dir
+        src = self._get_explorer_source_dir()
 
         if src is None or not src.is_dir():
             return {"ok": False, "error": "Select a source folder first."}
