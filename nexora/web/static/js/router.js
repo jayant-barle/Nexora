@@ -1004,6 +1004,8 @@
     closeBtn.type = "button";
     closeBtn.className = "nx-toast-close";
     closeBtn.setAttribute("aria-label", "Dismiss message");
+    closeBtn.setAttribute("data-nx-tooltip", "Dismiss message");
+    closeBtn.setAttribute("data-nx-tooltip-pos", "left");
     closeBtn.textContent = "×";
     closeBtn.addEventListener("click", function () {
       toast.remove();

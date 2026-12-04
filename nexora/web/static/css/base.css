@@ -1789,6 +1789,40 @@ body {
   transition: opacity var(--nx-dur-fast) var(--nx-ease);
 }
 
+/* Lightweight Accessible Tooltip */
+@keyframes nx-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nx-tooltip {
+  position: fixed;
+  z-index: 120;
+  pointer-events: none;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: var(--nx-radius-xs);
+  background: var(--nx-card-raised);
+  border: 1px solid var(--nx-border-strong);
+  color: var(--nx-text);
+  font-family: var(--nx-font-body);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.nx-tooltip.is-visible {
+  animation: nx-tooltip-in var(--nx-dur-fast) var(--nx-ease);
+}
+
 .nx-error-row {
   display: flex;
   align-items: center;
