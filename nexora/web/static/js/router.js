@@ -728,9 +728,17 @@
         setRoomSubtleLoading(["#undo-summary-text"], true);
         if (skel) skel.chips(el("undo-backups-list"), 3);
       }) : 0;
-      return global.NexoraApi.call("get_undo_status").then(function (data) {
+      return Promise.all([
+        global.NexoraApi.call("get_undo_status"),
+        global.NexoraApi.call("get_explorer_settings")
+      ]).then(function (results) {
+        var data = results[0];
+        var exp = results[1];
         if (loader && !loader.finish(vSeq)) return data;
         setRoomSubtleLoading(["#undo-summary-text"], false);
+        if (exp && exp.ok && el("setting-remember-folder")) {
+          el("setting-remember-folder").checked = Boolean(exp.remember_last_folder);
+        }
         if (!data || !data.ok) {
           if (skel) skel.errorBanner(el("undo-backups-list"), (data && data.error) || "Could not load settings status.", function () { refreshRoomData("secret-vault"); });
           return data;
@@ -933,6 +941,29 @@
     if (el("undo-refresh-btn")) {
       el("undo-refresh-btn").addEventListener("click", function () {
         refreshRoomData("secret-vault");
+      });
+    }
+
+    if (el("setting-remember-folder")) {
+      el("setting-remember-folder").addEventListener("change", function () {
+        var box = el("setting-remember-folder");
+        var desired = Boolean(box.checked);
+        global.NexoraApi.call("set_remember_last_folder", desired).then(function (res) {
+          if (!res || !res.ok) {
+            box.checked = !desired;
+            notify((res && res.error) || "Could not update folder preference.", "error");
+            return;
+          }
+          notify(
+            res.remember_last_folder
+              ? "Remember Last Folder enabled."
+              : "Remember Last Folder disabled; saved folder cleared.",
+            "good"
+          );
+        }).catch(function (err) {
+          box.checked = !desired;
+          notify((err && err.message) || "Could not update folder preference.", "error");
+        });
       });
     }
 

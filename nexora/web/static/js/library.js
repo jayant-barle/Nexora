@@ -362,8 +362,20 @@
       if (reqId === state.requestSeq) showShelfState("loading");
     }) : 0;
 
-    return global.NexoraApi.call("list_source_files", state.query, state.fileType, state.page, PAGE_SIZE)
-      .then(function (res) {
+    var preflight = Promise.resolve(null);
+    if (!state.explorerRestoredOnce) {
+      state.explorerRestoredOnce = true;
+      preflight = global.NexoraApi.call("restore_explorer_folder").then(function (r) {
+        if (r && r.notice && global.NexoraRouter && global.NexoraRouter.notify) {
+          global.NexoraRouter.notify(r.notice, "good");
+        }
+        return r;
+      }).catch(function () { return null; });
+    }
+
+    return preflight.then(function () {
+      return global.NexoraApi.call("list_source_files", state.query, state.fileType, state.page, PAGE_SIZE);
+    }).then(function (res) {
         if (reqId !== state.requestSeq) return res;
         if (shelfLoader) shelfLoader.finish(lSeq);
         if (!res || !res.ok) {
@@ -468,12 +480,24 @@
       });
     }
 
-    var pickSourceInline = function () {
-      var topPick = document.getElementById("btn-pick-source");
-      if (topPick) topPick.click();
+    var pickExplorerFolder = function () {
+      global.NexoraApi.call("pick_explorer_folder").then(function (res) {
+        if (!res || res.cancelled) return;
+        if (!res.ok) {
+          if (global.NexoraRouter && global.NexoraRouter.notify) {
+            global.NexoraRouter.notify(res.error || "Could not open folder.", "error");
+          }
+          return;
+        }
+        refreshLibrary(false);
+      }).catch(function (err) {
+        if (global.NexoraRouter && global.NexoraRouter.notify) {
+          global.NexoraRouter.notify((err && err.message) || "Could not open folder.", "error");
+        }
+      });
     };
-    if (el("lib-pick-source-btn")) el("lib-pick-source-btn").addEventListener("click", pickSourceInline);
-    if (el("lib-empty-pick-btn")) el("lib-empty-pick-btn").addEventListener("click", pickSourceInline);
+    if (el("lib-pick-source-btn")) el("lib-pick-source-btn").addEventListener("click", pickExplorerFolder);
+    if (el("lib-empty-pick-btn")) el("lib-empty-pick-btn").addEventListener("click", pickExplorerFolder);
 
     if (el("lib-prev-page")) {
       el("lib-prev-page").addEventListener("click", function () {
