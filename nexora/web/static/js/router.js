@@ -1027,5 +1027,15 @@
     });
   });
 
+  global.addEventListener("pagehide", function () {
+    if (activePollTimer) {
+      clearInterval(activePollTimer);
+      activePollTimer = null;
+    }
+    Object.keys(roomLoaders).forEach(function (k) {
+      if (roomLoaders[k] && roomLoaders[k].cancel) roomLoaders[k].cancel();
+    });
+  });
+
   global.NexoraRouter = { navigateTo: navigateTo, refreshAppState: refreshAppState, notify: notify };
 })(window);

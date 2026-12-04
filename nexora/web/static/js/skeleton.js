@@ -157,6 +157,7 @@
 
   function renderErrorBanner(container, message, onRetry) {
     if (!container) return;
+    container.removeAttribute("aria-busy");
     container.innerHTML = "";
     var box = el("div", "nx-error-row");
     var msg = el("span");
