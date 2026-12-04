@@ -71,7 +71,7 @@
           <h1 id="topbar-page-title" class="nx-page-title">Dashboard</h1>
           <label class="nx-topbar-search" title="Press Enter to search top-level files in File Explorer">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input id="topbar-search-input" type="search" placeholder="Search source files..." aria-label="Search source files" />
+            <input id="topbar-search-input" type="search" placeholder="Search files" aria-label="Search files" />
           </label>
         </div>
 
@@ -92,7 +92,7 @@
         <section id="dashboard-panel" class="nx-room-view" data-room-panel="dashboard">
           <div class="nx-dash-header">
             <div style="min-width: 0;">
-              <h2 class="nx-card-title" style="font-size: 20px;">Workspace Intelligence</h2>
+              <h2 class="nx-card-title" style="font-size: 20px;">Workspace Overview</h2>
             </div>
             <div class="nx-action-inline">
               <button class="nx-btn" type="button" data-room-target="library">Open File Explorer</button>
@@ -268,7 +268,7 @@
                   <div>
                     <h3 class="nx-card-title" style="font-size: 15px;">Review &amp; Naming</h3>
                   </div>
-                  <button class="nx-btn nx-btn-lavender" type="button" data-room-target="photo-garden" style="padding: 5px 10px;">Review</button>
+                  <button class="nx-btn" type="button" data-room-target="photo-garden" style="padding: 4px 12px;">Review</button>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 12.5px; color: var(--nx-text-secondary);">
                   <span>Needs Review: <strong id="dash-needs-review" style="color: var(--nx-warning);">0</strong></span>
@@ -370,7 +370,7 @@
                     <div class="nx-muted">Top-level source browser &amp; metadata reader. Subfolders stay skipped and untouched.</div>
                   </div>
                   <div class="nx-lib-top-actions">
-                    <button id="lib-refresh-btn" class="nx-btn" type="button">↻ Refresh Shelf</button>
+                    <button id="lib-refresh-btn" class="nx-btn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Refresh Shelf</button>
                     <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
                   </div>
                 </div>
@@ -468,7 +468,7 @@
                 <div class="nx-muted">Review detected face groups, confirm names explicitly, and inspect top-level photos without auto-moving or deleting anything.</div>
               </div>
               <div class="nx-lib-top-actions">
-                <button id="garden-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button id="garden-refresh-btn" class="nx-btn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Refresh</button>
                 <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
               </div>
             </div>
@@ -671,7 +671,7 @@
                 <div class="nx-muted">Move run logs, Undo/Redo recovery, and face scan history in <span class="nx-mono">runs/</span></div>
               </div>
               <div class="nx-action-inline">
-                <button id="hist-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button id="hist-refresh-btn" class="nx-btn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Refresh</button>
                 <button id="hist-undo-btn" class="nx-btn nx-btn-primary" type="button" disabled>Undo Latest Run</button>
                 <button id="hist-redo-btn" class="nx-btn" type="button" disabled>Redo Latest Undo</button>
                 <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>
@@ -709,7 +709,7 @@
                 <div class="nx-muted">Latest run Undo/Redo recovery and corrupt cache backups</div>
               </div>
               <div class="nx-action-inline">
-                <button id="undo-refresh-btn" class="nx-btn" type="button">↻ Refresh</button>
+                <button id="undo-refresh-btn" class="nx-btn" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Refresh</button>
                 <button id="undo-execute-btn" class="nx-btn nx-btn-primary" type="button" disabled>Undo Latest Run</button>
                 <button id="redo-execute-btn" class="nx-btn" type="button" disabled>Redo Latest Undo</button>
                 <button class="nx-btn" type="button" data-room-target="dashboard">← Back to Dashboard</button>

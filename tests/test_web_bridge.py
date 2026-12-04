@@ -376,9 +376,9 @@ def test_web_app_static_routes_and_media_token_security(tmp_path: Path) -> None:
     st_css, hdrs_css, css_body = call_wsgi("/static/css/tokens.css")
     assert st_css.startswith("200")
     assert any("text/css" in v for k, v in hdrs_css if k.lower() == "content-type")
-    assert b"--nx-bg: #080909" in css_body
-    assert b"--nx-accent: #B5FF3B" in css_body
-    assert b"--nx-card: #202321" in css_body
+    assert b"--nx-bg: #141415" in css_body
+    assert b"--nx-accent: #A3E635" in css_body
+    assert b"--nx-card: #19191b" in css_body
 
     st_base_css, _, base_css_body = call_wsgi("/static/css/base.css")
     assert st_base_css.startswith("200")
