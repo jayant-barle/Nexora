@@ -431,6 +431,18 @@ body {
   border-color: #b2ee4d;
 }
 
+.nx-btn-danger {
+  background: var(--nx-danger);
+  border-color: var(--nx-danger);
+  color: #0f0f10;
+  font-weight: 600;
+}
+
+.nx-btn-danger:hover:not(:disabled) {
+  background: #ec6266;
+  border-color: #ec6266;
+}
+
 /* Surface Cards */
 .nx-card,
 .nx-workspace-notice,
@@ -1429,6 +1441,10 @@ body {
   border-radius: var(--nx-radius-md);
   padding: 20px;
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65);
+}
+
+.nx-modal-dialog.is-danger {
+  border-color: rgba(229, 72, 77, 0.45);
 }
 
 .nx-modal-warning {

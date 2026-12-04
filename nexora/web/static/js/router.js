@@ -42,6 +42,7 @@
 
   function navigateTo(roomId) {
     var target = normalizeRoom(roomId);
+    if (global.NexoraConfirm && global.NexoraConfirm.close) global.NexoraConfirm.close();
     document.body.dataset.room = target;
 
     var titleEl = el("topbar-page-title");
@@ -974,6 +975,7 @@
           global.NexoraGarden.confirm({
             title: modalTitle,
             body: (el(summaryId) && el(summaryId).textContent) || (confirmLabel + "?"),
+            warning: "Atomic no-overwrite moves with SHA-256 verification.",
             confirmLabel: confirmLabel,
             onConfirm: runAction
           });

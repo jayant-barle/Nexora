@@ -45,17 +45,36 @@
 
   function closeModal() {
     var backdrop = el("garden-confirm-modal");
+    var dialog = backdrop ? backdrop.querySelector(".nx-modal-dialog") : null;
+    var confirmBtn = el("garden-modal-confirm");
     if (backdrop) backdrop.hidden = true;
+    if (dialog) dialog.classList.remove("is-danger");
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.classList.remove("nx-btn-danger");
+      confirmBtn.classList.add("nx-btn-primary");
+    }
     state.modalAction = null;
+    var trigger = state.modalTrigger;
+    state.modalTrigger = null;
+    if (trigger && typeof trigger.focus === "function" && document.contains(trigger)) {
+      trigger.focus();
+    }
   }
 
   function openConfirmationModal(opts) {
     var backdrop = el("garden-confirm-modal");
+    var dialog = backdrop ? backdrop.querySelector(".nx-modal-dialog") : null;
     var titleEl = el("garden-modal-title");
     var bodyEl = el("garden-modal-body");
     var warnEl = el("garden-modal-warning");
+    var cancelBtn = el("garden-modal-cancel");
     var confirmBtn = el("garden-modal-confirm");
     if (!backdrop || !titleEl || !bodyEl || !warnEl || !confirmBtn) return;
+
+    state.modalTrigger = document.activeElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
 
     titleEl.textContent = opts.title || "Confirm Action";
     bodyEl.textContent = opts.body || "";
@@ -68,6 +87,12 @@
       warnEl.textContent = "";
     }
 
+    var isDanger = opts.tone === "danger" || opts.danger === true;
+    if (dialog) dialog.classList.toggle("is-danger", isDanger);
+    confirmBtn.classList.toggle("nx-btn-danger", isDanger);
+    confirmBtn.classList.toggle("nx-btn-primary", !isDanger);
+
+    if (cancelBtn) cancelBtn.textContent = opts.cancelLabel || "Cancel";
     confirmBtn.textContent = opts.confirmLabel || "Confirm";
     confirmBtn.disabled = false;
     state.modalAction = opts.onConfirm || null;
@@ -992,21 +1017,49 @@
     if (el("garden-modal-cancel")) el("garden-modal-cancel").addEventListener("click", closeModal);
     if (el("garden-modal-confirm")) {
       el("garden-modal-confirm").addEventListener("click", function () {
-        if (typeof state.modalAction === "function") {
+        var action = state.modalAction;
+        if (typeof action === "function" && !el("garden-modal-confirm").disabled) {
           el("garden-modal-confirm").disabled = true;
-          state.modalAction();
+          state.modalAction = null;
+          action();
+        }
+      });
+    }
+    if (el("garden-confirm-modal")) {
+      el("garden-confirm-modal").addEventListener("click", function (ev) {
+        var confirmBtn = el("garden-modal-confirm");
+        if (ev.target === el("garden-confirm-modal") && (!confirmBtn || !confirmBtn.disabled)) {
+          closeModal();
         }
       });
     }
     document.addEventListener("keydown", function (ev) {
       var modal = el("garden-confirm-modal");
-      if (ev.key === "Escape" && modal && !modal.hidden) {
-        closeModal();
+      if (!modal || modal.hidden) return;
+      var confirmBtn = el("garden-modal-confirm");
+      var cancelBtn = el("garden-modal-cancel");
+      if (ev.key === "Escape") {
+        if (!confirmBtn || !confirmBtn.disabled) closeModal();
+        return;
+      }
+      if (ev.key === "Tab" && cancelBtn && confirmBtn) {
+        if (ev.shiftKey && document.activeElement === cancelBtn) {
+          ev.preventDefault();
+          confirmBtn.focus();
+        } else if (!ev.shiftKey && document.activeElement === confirmBtn) {
+          ev.preventDefault();
+          cancelBtn.focus();
+        }
       }
     });
   }
 
   document.addEventListener("DOMContentLoaded", bindGardenEvents);
+
+  global.NexoraConfirm = {
+    open: openConfirmationModal,
+    close: closeModal
+  };
 
   global.NexoraGarden = {
     refresh: refreshAll,
