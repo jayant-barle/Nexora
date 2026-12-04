@@ -932,9 +932,25 @@
   }
 
   function bindGardenEvents() {
-    document.querySelectorAll(".nx-garden-tab[data-garden-tab]").forEach(function (btn) {
+    var gardenTabs = Array.prototype.slice.call(
+      document.querySelectorAll(".nx-garden-tab[data-garden-tab]")
+    );
+    gardenTabs.forEach(function (btn, idx) {
       btn.addEventListener("click", function () {
         switchSubTab(btn.dataset.gardenTab);
+      });
+      btn.addEventListener("keydown", function (ev) {
+        if (!gardenTabs.length) return;
+        var nextIdx = -1;
+        if (ev.key === "ArrowRight") nextIdx = (idx + 1) % gardenTabs.length;
+        else if (ev.key === "ArrowLeft") nextIdx = (idx - 1 + gardenTabs.length) % gardenTabs.length;
+        else if (ev.key === "Home") nextIdx = 0;
+        else if (ev.key === "End") nextIdx = gardenTabs.length - 1;
+        if (nextIdx >= 0) {
+          ev.preventDefault();
+          gardenTabs[nextIdx].focus();
+          switchSubTab(gardenTabs[nextIdx].dataset.gardenTab);
+        }
       });
     });
 

@@ -169,9 +169,14 @@ body {
   background: var(--nx-accent);
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
 .nx-nav-item:focus-visible,
 .nx-btn:focus-visible,
 .nx-icon-btn:focus-visible,
+.nx-toast-close:focus-visible,
 .nx-input:focus-visible,
 .nx-select:focus-visible,
 .nx-filter-pill:focus-visible,
@@ -181,6 +186,12 @@ body {
 .nx-quick-tile:focus-visible {
   outline: 2px solid var(--nx-accent);
   outline-offset: 2px;
+}
+
+.nx-topbar-search:has(input:focus-visible) {
+  outline: 2px solid var(--nx-accent);
+  outline-offset: 2px;
+  border-color: var(--nx-border-strong);
 }
 
 .nx-nav-svg {
@@ -1119,9 +1130,14 @@ body {
 
 .nx-input:focus,
 .nx-select:focus {
-  outline: none;
   border-color: var(--nx-border-strong);
-  box-shadow: 0 0 0 2px rgba(163, 230, 53, 0.16);
+}
+
+.nx-input:focus-visible,
+.nx-select:focus-visible {
+  outline: 2px solid var(--nx-accent);
+  outline-offset: 2px;
+  border-color: var(--nx-border-strong);
 }
 
 .nx-input:disabled,
